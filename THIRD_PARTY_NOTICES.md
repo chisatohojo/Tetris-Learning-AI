@@ -1,0 +1,50 @@
+# 第三者ライセンス
+
+## Tetris Gymnasium
+
+独立依存として PyPI 0.3.1 を使用する。ソース commit は `070ba153471ae884607a0c34b1b18e6c78598c82`。以下に上流の著作権・許諾表示と、元コードの帰属を掲げる。 [固定版 LICENSE](https://github.com/Max-We/Tetris-Gymnasium/blob/070ba153471ae884607a0c34b1b18e6c78598c82/LICENSE) / [Viet Nguyen LICENSE](https://github.com/uvipen/Tetris-deep-Q-learning-pytorch/blob/master/LICENSE)
+
+```text
+The MIT License
+
+Copyright (c) 2024 Maximilian Weichart
+
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+THE SOFTWARE.
+
+Parts of the tetris game logic are adapted from https://github.com/uvipen/Tetris-deep-Q-learning-pytorch/blob/master/LICENSE (Copyright (c) 2020 Viet Nguyen)
+```
+
+## Python依存
+
+固定版は [requirements.txt](requirements.txt) を参照。以下は Windows で導入したwheelのライセンスメタデータと同梱文書に基づく。依存のwheel、フォント、DLLはGitで配布しない。今後それらを同梱配布する場合は、各配布物のライセンス・NOTICE・同梱物一覧を維持する。
+
+| ライセンス | 依存 |
+| --- | --- |
+| MIT | Tetris Gymnasium、Gymnasium、Farama-Notifications、exceptiongroup、iniconfig、opt_einsum、pluggy、pytest、tomli |
+| BSD-3-Clause | NumPy、SciPy、cloudpickle、colorama、toolz |
+| BSD-2-Clause | Pygments |
+| Apache-2.0 | absl-py、chex、jax、jaxlib、ml_dtypes、opencv-python |
+| Apache-2.0 OR BSD-2-Clause | packaging |
+| PSF-2.0 | typing_extensions |
+| LGPL 系 | pygame-ce（LGPL-2.1）、同梱 DLL とフォントには個別条件あり |
+
+- OpenCV wheel の `LICENSE-3RD-PARTY.txt` には FFmpeg（LGPL）などの同梱コードの表記がある。NumPy・SciPy wheel の LICENSE も OpenBLAS などの同梱ライブラリを含む。ml_dtypes wheel は Eigen のライセンスを別ファイルに収録している。 [OpenCV wheelの配布元](https://github.com/opencv/opencv-python#licensing)
+- pygame-ce は SDL（zlib）のほか SDL 関連DLLを使用する。Windowsではインストール済みの Segoe UI を指定し、利用できない場合は pygame-ce の既定フォントを使う。pygame-ce wheel の既定フォントは FreeSans Bold で、再配布時は同梱物の条件を確認する。 [pygame-ce LGPL](https://github.com/pygame-community/pygame-ce/blob/main/docs/LGPL.txt) / [GNU FreeFont](https://www.gnu.org/software/freefont/)
+- 任意のGPU疎通検査に使った PyTorch は BSD-3-Clause を主とする。CUDA対応wheelに含まれる NVIDIA コンポーネントと他の第三者コードには個別の条件がある。PyTorch はゲーム実行の必須依存に含めない。 [PyTorch v2.10.0 LICENSE](https://github.com/pytorch/pytorch/blob/v2.10.0/LICENSE)
