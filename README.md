@@ -1,6 +1,6 @@
 # Tetris-Learning-AI
 
-落ち物パズルで、AIが試行錯誤を通じて獲得する配置戦略を比較する研究プロジェクトです。Phase 0 では、学習環境、手動・ランダムプレイ、記録と再現、性能測定を整備しました。
+落ち物パズルで、AIが試行錯誤を通じて獲得する配置戦略を比較する研究プロジェクトです。Phase 0 でゲーム環境と記録を整備し、Phase 1 で5つのベースラインと共通評価ランナーを追加しました。
 
 ## セットアップ
 
@@ -31,6 +31,7 @@ py -3.10 -m venv .venv
 # 全遷移を照合。--show を付けると再生ウィンドウを表示
 .\.venv\Scripts\python.exe -m falling_blocks replay artifacts/run-a.jsonl
 # テストと性能測定
+.\.venv\Scripts\python.exe -m pip install -r requirements-evaluation.txt
 .\.venv\Scripts\python.exe -m pytest -q
 .\.venv\Scripts\python.exe -m falling_blocks.benchmark --display --output artifacts/benchmark.json
 ```
@@ -46,11 +47,27 @@ py -3.10 -m venv .venv
 
 窓では 1 秒に約 8 回入力を処理します。キューが空の刻みでは NOOP で重力が進みます。ヘッドレスでは待機時間を挟みません。`--episodes` はランダムプレイで使えます。`--record` は1エピソードを新規ファイルに保存するため、繰り返すときは別名を指定します。`--max-steps` でエピソード長を制限できます。
 
+## ベースライン評価
+
+同じ環境seedで直接操作・配置指定のランダム方策と、即時消去・地形・総合加重の方策を比較します。評価と全テストには `requirements-evaluation.txt` を導入します。
+
+```powershell
+# 検証seedで方策込みの処理速度と並列数を計測
+.\.venv\Scripts\python.exe -m falling_blocks.experiment pilot --output artifacts/phase1-pilot-rerun
+# 保存済みの並列数と固定プロトコルで正式評価を再現
+.\.venv\Scripts\python.exe -m falling_blocks.experiment formal --config configs/phase1.json --workers-file configs/phase1-workers.json --output artifacts/phase1-formal-rerun
+```
+
+出力先には新しいディレクトリ名を指定します。正式評価はCSV、PNG、代表プレイのJSONLを生成します。JSONLは既存の `falling_blocks replay` コマンドで検証・再生できます。最終評価seedはモデルや係数の選択に使用しません。
+
 ## 開発資料
 
 - [ゲーム・観測・行動・報酬の仕様](docs/environment-spec.md)
 - [OSS評価と動画公開時の権利確認](docs/oss-review.md)
 - [実験設計](docs/experiment-design.md)
 - [Phase 0 検証結果](docs/phase0-report.md)
+- [ベースライン方策](docs/baseline-policies.md)
+- [評価プロトコル](docs/evaluation-protocol.md)
+- [Phase 1 評価結果](docs/phase1-report.md)
 - [ロードマップ](docs/roadmap.md)
 - [第三者ライセンス](THIRD_PARTY_NOTICES.md)

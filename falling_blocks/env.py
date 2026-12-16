@@ -45,11 +45,15 @@ class Settings:
 
 class Engine(Tetris):
     def place_active_tetromino(self):
+        self.last_lock_column = (
+            self.x - self.padding + int(self.active_tetromino.matrix.any(axis=0).argmax())
+        )
         super().place_active_tetromino()
         self.placed += 1
 
     def reset(self, *, seed=None, options=None):
         self.placed = 0
+        self.last_lock_column = None
         if seed == 0:
             # Upstream only reinitializes its generator for strictly positive seeds.
             self.randomizer.rng = np.random.default_rng(0)

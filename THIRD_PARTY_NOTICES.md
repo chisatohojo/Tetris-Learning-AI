@@ -48,3 +48,17 @@ Parts of the tetris game logic are adapted from https://github.com/uvipen/Tetris
 - OpenCV wheel の `LICENSE-3RD-PARTY.txt` には FFmpeg（LGPL）などの同梱コードの表記がある。NumPy・SciPy wheel の LICENSE も OpenBLAS などの同梱ライブラリを含む。ml_dtypes wheel は Eigen のライセンスを別ファイルに収録している。 [OpenCV wheelの配布元](https://github.com/opencv/opencv-python#licensing)
 - pygame-ce は SDL（zlib）のほか SDL 関連DLLを使用する。Windowsではインストール済みの Segoe UI を指定し、利用できない場合は pygame-ce の既定フォントを使う。pygame-ce wheel の既定フォントは FreeSans Bold で、再配布時は同梱物の条件を確認する。 [pygame-ce LGPL](https://github.com/pygame-community/pygame-ce/blob/main/docs/LGPL.txt) / [GNU FreeFont](https://www.gnu.org/software/freefont/)
 - 任意のGPU疎通検査に使った PyTorch は BSD-3-Clause を主とする。CUDA対応wheelに含まれる NVIDIA コンポーネントと他の第三者コードには個別の条件がある。PyTorch はゲーム実行の必須依存に含めない。 [PyTorch v2.10.0 LICENSE](https://github.com/pytorch/pytorch/blob/v2.10.0/LICENSE)
+
+## Phase 1 評価の追加依存
+
+[requirements-evaluation.txt](requirements-evaluation.txt) の追加パッケージは公式wheelから導入する。Matplotlibは独自のPSF系ライセンスで、同梱の DejaVu・STIX フォントは各ライセンスに従う。グラフはMatplotlib既定の DejaVu Sans で描画し、リポジトリにはフォントやwheelを同梱しない。
+
+| ライセンス | パッケージ |
+| --- | --- |
+| BSD-3-Clause | contourpy、cycler、kiwisolver、psutil |
+| MIT | fonttools、pyparsing、six |
+| MIT-CMU | Pillow |
+| BSD-3-Clause（全体）、Apache-2.0（対象ソースにも適用） | python-dateutil |
+| Apache-2.0 | tzdata |
+
+fonttoolsの追加帰属はwheelの `LICENSE.external` に、Matplotlibのフォント条件は `mpl-data/fonts/ttf/LICENSE_DEJAVU` と `LICENSE_STIX` に収録される。

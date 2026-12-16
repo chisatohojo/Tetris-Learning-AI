@@ -1,0 +1,16 @@
+{
+  "schema": 1,
+  "name": "phase1-score-v1",
+  "policy_seed_root": 143739,
+  "seeds": {
+    "train": [0, 9999],
+    "validation": [10000, 10099],
+    "final": [20000, 20199]
+  },
+  "conditions": {
+    "S": {"episodes": 200, "piece_limit": 1000, "a_operation_limit": 100000},
+    "L": {"episodes": 50, "piece_limit": 10000, "a_operation_limit": 1000000}
+  },
+  "pilot": {"episodes": 16, "piece_limit": 1000, "a_operation_limit": 100000, "workers": [1, 2, 4, 8]},
+  "reward": "score"
+}

@@ -71,20 +71,27 @@ def verify(stream, present=None):
             or header.get("versions") != versions()):
         raise ValueError("Unsupported replay schema or environment versions")
     env = FallingBlocks(Settings(**header["settings"]))
+    experiment = header.get("experiment")
+    evaluation = experiment.get("evaluation") if isinstance(experiment, dict) else None
+    piece_limit = evaluation.get("piece_limit") if isinstance(evaluation, dict) else None
+    if piece_limit is not None and (type(piece_limit) is not int or piece_limit < 1):
+        raise ValueError("Invalid evaluation piece limit")
     observation, info = env.reset(seed=header["seed"])
     if any(header.get(key) != value for key, value in snapshot(observation, info).items()):
         raise ValueError("Replay diverged at reset")
     if present:
         present(observation, info)
     for row in rows:
+        reason = info["end_reason"]
+        if reason is None and info["placed"] == piece_limit:
+            reason = "piece_limit"
         if row.get("kind") == "end":
-            reason = info["end_reason"] or "user_quit"
-            if row.get("steps") != info["steps"] or row.get("reason") != reason:
+            if row.get("steps") != info["steps"] or row.get("reason") != (reason or "user_quit"):
                 raise ValueError("Replay footer does not match the episode")
             if next(rows, None) is not None:
                 raise ValueError("Unexpected data after footer")
             return row
-        if row.get("kind") != "transition" or info["end_reason"] is not None:
+        if row.get("kind") != "transition" or reason is not None:
             raise ValueError("Unexpected replay transition")
         observation, reward, terminated, truncated, info = env.step(row["action"])
         expected = {
