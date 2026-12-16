@@ -47,7 +47,7 @@ Parts of the tetris game logic are adapted from https://github.com/uvipen/Tetris
 
 - OpenCV wheel の `LICENSE-3RD-PARTY.txt` には FFmpeg（LGPL）などの同梱コードの表記がある。NumPy・SciPy wheel の LICENSE も OpenBLAS などの同梱ライブラリを含む。ml_dtypes wheel は Eigen のライセンスを別ファイルに収録している。 [OpenCV wheelの配布元](https://github.com/opencv/opencv-python#licensing)
 - pygame-ce は SDL（zlib）のほか SDL 関連DLLを使用する。Windowsではインストール済みの Segoe UI を指定し、利用できない場合は pygame-ce の既定フォントを使う。pygame-ce wheel の既定フォントは FreeSans Bold で、再配布時は同梱物の条件を確認する。 [pygame-ce LGPL](https://github.com/pygame-community/pygame-ce/blob/main/docs/LGPL.txt) / [GNU FreeFont](https://www.gnu.org/software/freefont/)
-- 任意のGPU疎通検査に使った PyTorch は BSD-3-Clause を主とする。CUDA対応wheelに含まれる NVIDIA コンポーネントと他の第三者コードには個別の条件がある。PyTorch はゲーム実行の必須依存に含めない。 [PyTorch v2.10.0 LICENSE](https://github.com/pytorch/pytorch/blob/v2.10.0/LICENSE)
+- Phase 0のGPU疎通検査とPhase 2の学習に使う PyTorch は BSD-3-Clause を主とする。CUDA対応wheelに含まれる NVIDIA コンポーネントと他の第三者コードには個別の条件がある。ゲーム実行の依存は requirements.txt、学習用の追加インストール手順はREADMEに記載。 [PyTorch v2.10.0 LICENSE](https://github.com/pytorch/pytorch/blob/v2.10.0/LICENSE)
 
 ## Phase 1 評価の追加依存
 

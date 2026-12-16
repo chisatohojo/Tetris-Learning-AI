@@ -60,6 +60,19 @@ py -3.10 -m venv .venv
 
 出力先には新しいディレクトリ名を指定します。正式評価はCSV、PNG、代表プレイのJSONLを生成します。JSONLは既存の `falling_blocks replay` コマンドで検証・再生できます。最終評価seedはモデルや係数の選択に使用しません。
 
+## DQN・DDQNの学習
+
+CUDA対応PyTorchを導入し、リポジトリのルートで実行します。正式実行は6条件を順に学習し、同じ出力先で再実行すると保存済みの学習状態から復元します。100 seedの検証選択後、Phase 1と同じ最終評価を実施します。
+
+```powershell
+.\.venv\Scripts\python.exe -m pip install -r requirements-evaluation.txt
+.\.venv\Scripts\python.exe -m pip install torch==2.10.0 --index-url https://download.pytorch.org/whl/cu128
+.\.venv\Scripts\python.exe -m falling_blocks.phase2 pilot --output artifacts/phase2-pilot-rerun
+.\.venv\Scripts\python.exe -m falling_blocks.phase2 all
+```
+
+実行設定は `configs/phase2.json` と `configs/phase2-execution.json`。学習用状態、モデル、学習ログと検証リプレイは `artifacts/phase2-formal/` 以下の各条件、正式評価と図は同ディレクトリ内の `comparison/` に保存します。正式評価は Phase 1 の `episodes.csv` を参照し、別の場所にある場合は `--baselines` を指定します。
+
 ## 開発資料
 
 - [ゲーム・観測・行動・報酬の仕様](docs/environment-spec.md)
@@ -69,5 +82,7 @@ py -3.10 -m venv .venv
 - [ベースライン方策](docs/baseline-policies.md)
 - [評価プロトコル](docs/evaluation-protocol.md)
 - [Phase 1 評価結果](docs/phase1-report.md)
+- [Phase 2 学習・評価プロトコル](docs/phase2-protocol.md)
+- [Phase 2 評価結果](docs/phase2-report.md)
 - [ロードマップ](docs/roadmap.md)
 - [第三者ライセンス](THIRD_PARTY_NOTICES.md)

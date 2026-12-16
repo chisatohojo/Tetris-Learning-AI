@@ -1,0 +1,3 @@
+{
+  "selected": {"workers": 8, "inference": "cuda"}
+}

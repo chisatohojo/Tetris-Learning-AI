@@ -1,0 +1,213 @@
+"""Shared MLP, masked TD targets and compact replay for DQN and Double DQN."""
+
+import numpy as np
+import torch
+from torch import nn
+
+from .q_collection import ACTIONS, INPUTS
+
+
+class QNetwork(nn.Sequential):
+    def __init__(self):
+        super().__init__(
+            nn.Linear(INPUTS, 512), nn.ReLU(), nn.Linear(512, 256), nn.ReLU(),
+            nn.Linear(256, 128), nn.ReLU(), nn.Linear(128, ACTIONS),
+        )
+
+    def forward(self, inputs):
+        return super().forward(inputs.float() / 8)
+
+
+def validate_scores(scores, mask):
+    if not bool(mask.any(dim=1).all()):
+        raise ValueError("Greedy action requires a legal action in every row")
+    if not bool(torch.isfinite(scores).all()):
+        raise FloatingPointError("Non-finite Q value")
+
+
+def greedy(scores, mask, *, validate=True):
+    if validate:
+        validate_scores(scores, mask)
+    return scores.masked_fill(~mask, -torch.inf).argmax(dim=1)
+
+
+def td_target(rewards, terminated, next_mask, target_q, gamma, online_q=None, *, validate=True):
+    if validate:
+        if bool((~terminated & ~next_mask.any(dim=1)).any()):
+            raise ValueError("Non-terminal successor has no legal action")
+        if not bool(torch.isfinite(target_q).all() & torch.isfinite(rewards).all()):
+            raise FloatingPointError("Non-finite TD input")
+        if online_q is not None and not bool(torch.isfinite(online_q).all()):
+            raise FloatingPointError("Non-finite online successor Q")
+    if online_q is None:
+        continuation = target_q.masked_fill(~next_mask, -torch.inf).amax(dim=1)
+    else:
+        action = greedy(online_q, next_mask, validate=False)
+        continuation = target_q.gather(1, action[:, None]).squeeze(1)
+    return rewards + gamma * torch.where(terminated, 0.0, continuation)
+
+
+class Replay:
+    WIDTH = 2 * INPUTS + ACTIONS + 4
+
+    def __init__(self, capacity, device):
+        self.capacity = capacity
+        self.device = device
+        self.count = self.cursor = self.nonzero = 0
+        self.reward_occupied = np.zeros(capacity, dtype=bool)
+        self.storage = torch.empty((capacity, self.WIDTH), dtype=torch.uint8, device=device)
+
+    def append(self, **batch):
+        size = len(batch["action"])
+        if size < 1 or size > self.capacity:
+            raise ValueError("Invalid replay insertion size")
+        if np.any(~np.isin(batch["reward"], (0, 10, 40, 90, 160))):
+            raise ValueError("Unexpected score reward")
+        if np.any(np.asarray(batch["action"]) < 0) or np.any(np.asarray(batch["action"]) >= ACTIONS):
+            raise ValueError("Action outside replay range")
+        if np.any(~np.asarray(batch["terminated"]) & ~np.asarray(batch["mask"]).any(axis=1)):
+            raise ValueError("Invalid successor mask")
+        packed = np.column_stack(tuple(batch[name] for name in (
+            "board", "next_board", "mask", "action", "reward", "terminated", "truncated",
+        ))).astype(np.uint8, copy=False)
+        transfer = torch.from_numpy(packed)
+        first = min(self.capacity - self.cursor, size)
+        for begin, end, source in ((self.cursor, self.cursor + first, slice(0, first)),
+                                   (0, size - first, slice(first, size))):
+            if begin == end:
+                continue
+            previous = self.reward_occupied[begin:end]
+            new = np.asarray(batch["reward"])[source] != 0
+            self.nonzero += int(new.sum()) - int(previous.sum())
+            previous[:] = new
+            self.storage[begin:end].copy_(transfer[source], non_blocking=True)
+        self.cursor = (self.cursor + size) % self.capacity
+        self.count = min(self.count + size, self.capacity)
+
+    def sample(self, size, rng):
+        if size < 1 or self.count < 1:
+            raise ValueError("Replay sample needs existing transitions")
+        indices = torch.as_tensor(rng.integers(self.count, size=size), device=self.device)
+        return self.gather(indices)
+
+    def gather(self, indices):
+        rows = self.storage[indices]
+        return {
+            "board": rows[:, :INPUTS], "next_board": rows[:, INPUTS:2 * INPUTS],
+            "mask": rows[:, 2 * INPUTS:-4].bool(), "action": rows[:, -4],
+            "reward": rows[:, -3], "terminated": rows[:, -2].bool(), "truncated": rows[:, -1].bool(),
+        }
+
+    def snapshot(self):
+        return {
+            "cursor": self.cursor, "count": self.count, "nonzero": self.nonzero,
+            "reward_occupied": self.reward_occupied.copy(),
+            "storage": self.storage[:self.count].to("cpu", copy=True),
+        }
+
+    def restore(self, state):
+        self.count, self.cursor, self.nonzero = state["count"], state["cursor"], state["nonzero"]
+        self.reward_occupied = state["reward_occupied"].copy()
+        self.storage[:self.count].copy_(state["storage"])
+
+
+class Learner:
+    def __init__(self, config, algorithm, gamma, device, inference, seeds):
+        self.config, self.algorithm, self.gamma, self.device = config, algorithm, gamma, device
+        torch.manual_seed(seeds[0])
+        self.online = QNetwork().to(device)
+        self.target = QNetwork().to(device)
+        self.target.load_state_dict(self.online.state_dict())
+        self.optimizer = torch.optim.Adam(self.online.parameters(), lr=config["learning_rate"],
+                                          fused=device.type == "cuda", capturable=device.type == "cuda")
+        self.actor = self.online if inference == device.type else QNetwork()
+        self.actor_dirty = True
+        self.replay = Replay(config["capacity"], device)
+        self.exploration = np.random.default_rng(seeds[1])
+        self.sampler = np.random.default_rng(seeds[2])
+        self.updates = 0
+        self.window = torch.zeros(5, device=device)
+        self.use_graph = device.type == "cuda" and config.get("cuda_graph", False)
+        self.graph = None
+        self.warm_updates = 0
+        if self.use_graph:
+            self.warm_stream = torch.cuda.Stream(device=device)
+            self.indices = torch.zeros(config["batch_size"], dtype=torch.int64, device=device)
+
+    def epsilon(self, placements):
+        c = self.config
+        fraction = min(placements / c["epsilon_decay"], 1)
+        return c["epsilon_start"] + fraction * (c["epsilon_end"] - c["epsilon_start"])
+
+    @torch.no_grad()
+    def actions(self, observations, masks, placements):
+        if not masks.any(axis=1).all():
+            raise ValueError("Empty live action mask")
+        explore = [self.exploration.random() < self.epsilon(placements + i)
+                   for i in range(len(masks))]
+        actions = np.empty(len(masks), dtype=np.int64)
+        for i, random in enumerate(explore):
+            if random:
+                actions[i] = self.exploration.choice(np.flatnonzero(masks[i]))
+        predict = ~np.asarray(explore)
+        if predict.any():
+            if self.actor is not self.online and self.actor_dirty:
+                self.actor.load_state_dict(self.online.state_dict())
+                self.actor_dirty = False
+            device = next(self.actor.parameters()).device
+            scores = self.actor(torch.as_tensor(observations[predict], device=device))
+            mask = torch.as_tensor(masks[predict], device=device)
+            choices = greedy(scores, mask, validate=False)
+            # One device synchronization serves both integrity checking and action transfer.
+            packed = torch.cat((choices, torch.isfinite(scores).all()[None])).cpu().numpy()
+            if not packed[-1]:
+                raise FloatingPointError("Non-finite acting Q value")
+            actions[predict] = packed[:-1]
+        return actions
+
+    def _optimize(self, batch):
+        with torch.no_grad():
+            target_q = self.target(batch["next_board"])
+            online_q = self.online(batch["next_board"]) if self.algorithm == "DDQN" else None
+            target = td_target(batch["reward"].float(), batch["terminated"], batch["mask"],
+                               target_q, self.gamma, online_q, validate=False)
+        scores = self.online(batch["board"])
+        predicted = scores.gather(1, batch["action"].long()[:, None]).squeeze(1)
+        loss = nn.functional.smooth_l1_loss(predicted, target)
+        self.optimizer.zero_grad(set_to_none=True)
+        loss.backward()
+        gradient = nn.utils.clip_grad_norm_(self.online.parameters(), self.config["gradient_clip"])
+        self.optimizer.step()
+        self.window += torch.stack((loss.detach(), scores.detach().mean(), scores.detach().amax(),
+                                    (target - predicted.detach()).abs().mean(), gradient))
+
+    def update(self):
+        if not self.use_graph:
+            self._optimize(self.replay.sample(self.config["batch_size"], self.sampler))
+        else:
+            self.indices.copy_(torch.from_numpy(self.sampler.integers(
+                self.replay.count, size=self.config["batch_size"])), non_blocking=True)
+            if self.warm_updates < 3:
+                stream = torch.cuda.current_stream(self.device)
+                self.warm_stream.wait_stream(stream)
+                with torch.cuda.stream(self.warm_stream):
+                    self._optimize(self.replay.gather(self.indices))
+                stream.wait_stream(self.warm_stream)
+                self.warm_updates += 1
+            else:
+                if self.graph is None:
+                    self.optimizer.zero_grad(set_to_none=True)
+                    self.graph = torch.cuda.CUDAGraph()
+                    with torch.cuda.graph(self.graph):
+                        self._optimize(self.replay.gather(self.indices))
+                self.graph.replay()
+        self.updates += 1
+        self.actor_dirty = True
+
+    def metrics(self, update_delta):
+        metrics = self.window.cpu().numpy() / max(update_delta, 1)
+        if not np.isfinite(metrics).all():
+            raise FloatingPointError("Non-finite optimization metric")
+        self.window.zero_()
+        return dict(zip(("loss", "mean_q", "mean_batch_max_q", "td_error", "gradient_norm"),
+                        (float(v) if update_delta else None for v in metrics)))
