@@ -13,6 +13,7 @@ import numpy as np
 import psutil
 import torch
 
+from .atomic import replace
 from .q_collection import Collector, Lane
 from .q_learning import Learner
 from .replay import versions
@@ -21,13 +22,13 @@ from .replay import versions
 def atomic_json(path, data):
     temporary = path.with_suffix(".tmp")
     temporary.write_text(json.dumps(data, indent=2, allow_nan=False) + "\n", encoding="utf-8")
-    temporary.replace(path)
+    replace(temporary, path)
 
 
 def atomic_save(path, data):
     temporary = path.with_suffix(".tmp")
     torch.save(data, temporary)
-    temporary.replace(path)
+    replace(temporary, path)
 
 
 @contextmanager

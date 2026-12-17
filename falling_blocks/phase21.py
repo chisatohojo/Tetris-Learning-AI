@@ -11,6 +11,8 @@ from time import perf_counter, sleep
 
 import psutil
 
+from .atomic import replace
+
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -22,7 +24,7 @@ def load(path):
 def save(path, data):
     temporary = path.with_suffix(".tmp")
     temporary.write_text(json.dumps(data, indent=2, allow_nan=False) + "\n", encoding="utf-8")
-    temporary.replace(path)
+    replace(temporary, path)
 
 
 def seed_directory(output, seed):
