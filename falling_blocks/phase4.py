@@ -136,7 +136,7 @@ class Status:
                     "total_pieces": len(self.jobs) * self.budget, "run_budget": self.budget}
         save(self.output / "status.json", defaults | fields)
 
-    def training(self, state, telemetry, rates):
+    def training(self, state, telemetry, rates, pending):
         train = []
         estimate = 0.
         pieces = 0
@@ -165,8 +165,10 @@ class Status:
             estimate += (self.budget - step) / max(rate, 1)
         model = " / ".join(NAMES[t[0]] for t in train) or "起動待ち"
         snap = {"method": model, "placements": pieces, "remaining_s": estimate / max(1, len(train)),
-                "workers": len(state["active"]), "updates": sum(t[4] for t in train),
-                "error": ("Windowsコミット残量の回復待ち" if not train and not state["active"] else None)}
+                "workers": len(state["active"]), "updates": sum(t[4] for t in train), "error": None}
+        if pending and not state["active"]:
+            key, reserve = min(pending.items(), key=lambda item: item[1].commit)
+            self.waiting(snap, telemetry, key, reserve)
         if train:
             scores = [value for t in train for value in t[5]]
             lines = [value for t in train for value in t[6]]
@@ -174,6 +176,22 @@ class Status:
                         max_score=max(scores, default=0), mean_score=round(sum(scores) / max(1, len(scores)), 2),
                         max_lines=max(lines, default=0))
         self.write("4.1", TRAINING, **snap)
+
+    @staticmethod
+    def waiting(fields, telemetry, job, reserve):
+        needed = MINIMUM.commit + reserve.commit
+        fields["commit_required_bytes"] = needed
+        fields["resume_condition"] = (f"{job} の起動 · コミット残量 {needed / GIB:.2f} GiB以上、"
+                                      f"RAM空き {(MINIMUM.ram + reserve.ram) / GIB:.2f} GiB以上、"
+                                      f"VRAM空き {(MINIMUM.vram + reserve.vram) / GIB:.2f} GiB以上")
+        reasons = []
+        if telemetry["commit"] < needed:
+            reasons.append("コミット残量不足")
+        if telemetry["ram"] < MINIMUM.ram + reserve.ram:
+            reasons.append("RAM空き不足")
+        if telemetry["vram"] < MINIMUM.vram + reserve.vram:
+            reasons.append("VRAM空き不足")
+        fields["waiting_reason"] = " / ".join(reasons) or "起動処理待ち"
 
 
 def pilot_sample(output, manifest, factor, device):
@@ -300,8 +318,9 @@ def guarded_pilot(output, manifest, jobs, status):
             if monotonic() >= deadline:
                 raise MemoryError("Timed out waiting for safe Windows commit headroom for the pilot") from error
             required = pilot_admission(output)
-            status.write("4.0", "メモリ待ち", method="CPU / GPU パイロット",
-                         error=f"コミット残量の起動目安 {required / GIB:.2f} GiB。条件が揃い次第、自動再開します。")
+            status.write("4.0", "メモリ待ち", method="CPU / GPU パイロット", commit_required_bytes=required,
+                         waiting_reason="Windowsコミット残量不足",
+                         resume_condition=f"コミット残量 {required / GIB:.2f} GiB以上かつ空きRAM {MINIMUM.ram / GIB:.2f} GiB以上")
             while monotonic() < deadline:
                 sleep(20)
                 room, _ = measure()
@@ -337,14 +356,16 @@ def run(output, previous, publish, monitor):
                 stage_jobs = jobs if stage == "training" else [job for job in jobs if stage_file(location(output, *job), "training").exists()]
                 if stage == "evaluation":
                     status.write("4.1", "正式評価", method="100万固定モデル / 検証選択モデル")
-                def progress(state, telemetry):
+                def progress(state, telemetry, pending):
                     if stage == "training":
-                        status.training(state, telemetry, selection["rates"])
+                        status.training(state, telemetry, selection["rates"], pending)
                 peak = Headroom(**selection["initial_peak"]) if stage == "training" else Headroom(GIB // 2, GIB * 2, 0)
+                per_factor = ({row["factor"]: Headroom(**row["peak_used"]) for row in selection["trials"]
+                               if row["device"] == selection["profile"] and row["success"]} if stage == "training" else None)
                 elapsed, failed = run_queue(output, manifest, stage, stage_jobs, lambda job: location(output, *job),
                                             lambda job: stage_file(location(output, *job), stage).exists(),
                                             module="falling_blocks.phase4", initial_peak=peak, on_update=progress,
-                                            protect_single=True)
+                                            protect_single=True, factor_peaks=per_factor)
                 save(output / f"{stage}.json", {"elapsed_s": elapsed, "failed": failed})
                 failures[stage] = failed
             if any(failures.values()):

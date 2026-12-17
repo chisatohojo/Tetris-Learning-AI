@@ -53,13 +53,16 @@ def error_tail(path, offset):
 
 
 def run_queue(output, manifest, stage, jobs, directory, complete, *, module="falling_blocks.q_study",
-              initial_peak=INITIAL_PEAK, on_update=None, protect_single=False):
+              initial_peak=INITIAL_PEAK, on_update=None, protect_single=False, factor_peaks=None):
     settings = manifest["settings"]["scheduler"]
     state_file = output / f"scheduler-{stage}.json"
     state = load(state_file) if state_file.exists() else {
         "active": {}, "failures": {}, "pauses": {}, "cap": settings["parallel"],
         "peak_delta": asdict(initial_peak), "wall_s": 0.,
     }
+    if factor_peaks is not None:
+        state.setdefault("factor_peaks", {factor: asdict(room) for factor, room in factor_peaks.items()})
+    per_factor = state.get("factor_peaks")
     clock_start = monotonic()
     previous_wall = state["wall_s"]
     lookup = {f"{factor}-{seed}": (factor, seed) for factor, seed in jobs}
@@ -74,6 +77,14 @@ def run_queue(output, manifest, stage, jobs, directory, complete, *, module="fal
     def record(event, **fields):
         with (output / "scheduler.jsonl").open("a", encoding="utf-8") as stream:
             stream.write(json.dumps({"stage": stage, "event": event, **fields}) + "\n")
+
+    def required(key, peak):
+        return Headroom(**per_factor[lookup[key][0]]) if per_factor is not None else peak
+
+    def observe(key, measured):
+        if per_factor is not None:
+            factor = lookup[key][0]
+            per_factor[factor] = asdict(Headroom(**per_factor[factor]).maximum(measured))
 
     while True:
         active = state["active"]
@@ -113,28 +124,34 @@ def run_queue(output, manifest, stage, jobs, directory, complete, *, module="fal
         now = time()
         peak = Headroom(**state["peak_delta"])
         starting = False
-        for entry in active.values():
+        for key, entry in active.items():
             if now - entry["started"] < settings["startup_seconds"]:
                 starting = True
-                peak = peak.maximum(room.peak_use_since(Headroom(**entry["before"])))
+                measured = room.peak_use_since(Headroom(**entry["before"]))
+                peak = peak.maximum(measured)
+                observe(key, measured)
         state["peak_delta"] = asdict(peak)
         record("memory", **telemetry, active=len(active), observed_peak=asdict(peak), cap=state["cap"])
         if on_update is not None:
-            on_update(state, telemetry)
+            pending_peaks = {key: required(key, peak) for key in pending}
+            on_update(state, telemetry, pending_peaks)
         critical_samples = critical_samples + 1 if not room.allows(CRITICAL, ZERO) else 0
         active_floor = 1 if protect_single else 2
         if critical_samples >= 2 and len(active) >= active_floor and all(not a.get("pause") for a in active.values()):
             key = max(active, key=lambda k: active[k]["started"])
             if len(active) == 1:
-                peak = peak.maximum(room.peak_use_since(Headroom(**active[key]["before"])))
+                measured = room.peak_use_since(Headroom(**active[key]["before"]))
+                peak = peak.maximum(measured)
+                observe(key, measured)
                 state["peak_delta"] = asdict(peak)
             (directory(lookup[key]) / "pause.request").touch()
             active[key]["pause"] = True
             state["cap"] = lower_cap(state["cap"], len(active))
             record("checkpoint_pause_requested", job=key, cap=state["cap"])
             persist()
-        if pending and not starting and len(active) < state["cap"] and room.allows(MINIMUM, peak):
-            key = min(pending, key=lambda k: (state["failures"].get(k, 0), pending.index(k)))
+        eligible = [key for key in pending if room.allows(MINIMUM, required(key, peak))]
+        if eligible and not starting and len(active) < state["cap"]:
+            key = min(eligible, key=lambda k: (state["failures"].get(k, 0), pending.index(k)))
             folder = directory(lookup[key])
             try:
                 with run_lock(folder):

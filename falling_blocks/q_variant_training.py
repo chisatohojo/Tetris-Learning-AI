@@ -187,6 +187,7 @@ def training_metadata(config, workers, inference, seed_range, device):
         metadata["model"] = config["model"]
         if device.type == "cuda" and config["model"]["architecture"] == "cnn":
             metadata["deterministic_convolutions"] = True
+            metadata["cudnn_enabled"] = True
     return metadata
 
 
@@ -201,7 +202,7 @@ def train(config, output, workers, inference, seed_range, *, source=None, device
     goal = config["pieces"] if until is None else min(until, config["pieces"])
     with exclusive(output), ExitStack() as stack:
         if metadata.get("deterministic_convolutions"):
-            stack.enter_context(torch.backends.cudnn.flags(benchmark=False, deterministic=True))
+            stack.enter_context(torch.backends.cudnn.flags(enabled=True, benchmark=False, deterministic=True))
         done = output / "done.json"
         if done.exists():
             result = json.loads(done.read_text(encoding="utf-8"))

@@ -87,6 +87,13 @@ def values(state, hardware, bytes_used):
     if "updates" in state:
         del rows["現在世代"]
         rows["最適化更新回数"] = f"{state['updates']:,}"
+    if state.get("waiting_reason"):
+        rows["待機理由"] = state["waiting_reason"]
+        rows["再開条件"] = state.get("resume_condition", "—")
+        if "commit_required_bytes" in state:
+            required = state["commit_required_bytes"]
+            missing = max(0, required - hardware["commit_free"])
+            rows["不足コミット容量"] = f"{missing / GIB:.2f} GiB（起動に必要な残量 {required / GIB:.2f} GiB）"
     return progress, rows
 
 
