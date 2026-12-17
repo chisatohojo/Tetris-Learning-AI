@@ -180,19 +180,28 @@ def export_events(events, output):
 
 
 def training_metadata(config, workers, inference, seed_range, device):
-    return {"config": config, "condition": "DQN-C", "workers": workers, "inference": inference,
-            "seed_range": list(seed_range), "environment": versions(), "torch": str(torch.__version__),
-            "device": str(device)}
+    metadata = {"config": config, "condition": "DQN-C", "workers": workers, "inference": inference,
+                "seed_range": list(seed_range), "environment": versions(), "torch": str(torch.__version__),
+                "device": str(device)}
+    if "model" in config:
+        metadata["model"] = config["model"]
+        if device.type == "cuda" and config["model"]["architecture"] == "cnn":
+            metadata["deterministic_convolutions"] = True
+    return metadata
 
 
 def train(config, output, workers, inference, seed_range, *, source=None, device_name="cuda", until=None,
-          on_checkpoint=None):
+          on_checkpoint=None, retain_full_milestones=None, collector_processes=True):
     device = torch.device(device_name)
     torch.set_num_threads(1)
     torch.set_float32_matmul_precision("high" if device.type == "cuda" else "highest")
     metadata = training_metadata(config, workers, inference, seed_range, device)
+    if not collector_processes:
+        metadata["collector_processes"] = False
     goal = config["pieces"] if until is None else min(until, config["pieces"])
     with exclusive(output), ExitStack() as stack:
+        if metadata.get("deterministic_convolutions"):
+            stack.enter_context(torch.backends.cudnn.flags(benchmark=False, deterministic=True))
         done = output / "done.json"
         if done.exists():
             result = json.loads(done.read_text(encoding="utf-8"))
@@ -222,13 +231,14 @@ def train(config, output, workers, inference, seed_range, *, source=None, device
         counters.setdefault("events", {})
         start = counters.setdefault("start_placements", 0)
         inherited = counters.setdefault("inherited_elapsed_s", 0.)
+        keep_full = not start if retain_full_milestones is None else retain_full_milestones
         if counters["placements"] > goal:
             raise ValueError("Requested stop precedes recovery state")
         milestones = set(config["checkpoints"])
         interval = config["log_interval"]
         for name in ("training.jsonl", "episodes.jsonl"):
             rewind_log(output / name, counters["placements"])
-        collector = stack.enter_context(Collector(lanes))
+        collector = stack.enter_context(Collector(lanes, use_processes=collector_processes))
         log = stack.enter_context((output / "training.jsonl").open("a", encoding="utf-8"))
         episodes = stack.enter_context((output / "episodes.jsonl").open("a", encoding="utf-8"))
         observations, masks = map(np.stack, zip(*(lane.state() for lane in lanes)))
@@ -237,7 +247,7 @@ def train(config, output, workers, inference, seed_range, *, source=None, device
         previous_placements = placements = counters["placements"]
         pause = output / "pause.request"
         if fresh:
-            persist(learner, collector, counters, metadata, output, milestones, not start)
+            persist(learner, collector, counters, metadata, output, milestones, keep_full)
         if on_checkpoint is not None and placements in milestones:
             on_checkpoint(placements)
         while placements < goal:
@@ -271,7 +281,7 @@ def train(config, output, workers, inference, seed_range, *, source=None, device
             counters["window_stats"] = [0] * 20
             stop = pause.exists()
             if placements in milestones or placements == goal or placements % config["recovery_interval"] == 0 or stop:
-                persist(learner, collector, counters, metadata, output, milestones, not start)
+                persist(learner, collector, counters, metadata, output, milestones, keep_full)
             if stop and placements < goal:
                 pause.unlink(missing_ok=True)
                 return {"paused": True, "placements": placements}

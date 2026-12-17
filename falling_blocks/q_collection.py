@@ -66,13 +66,14 @@ def worker(connection, lane):
 
 
 class Collector:
-    def __init__(self, lanes):
+    def __init__(self, lanes, use_processes=True):
         self.lanes = lanes
+        self.use_processes = use_processes
         self.processes = []
         self.connections = []
 
     def __enter__(self):
-        if len(self.lanes) > 1:
+        if self.use_processes and len(self.lanes) > 1:
             ctx = get_context("spawn")
             for lane in self.lanes:
                 parent, child = ctx.Pipe()

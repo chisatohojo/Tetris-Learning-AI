@@ -30,14 +30,14 @@ def paths(folder, stage):
             folder / f"{stage}-worker.err")
 
 
-def launch(folder, specification, job, stage):
+def launch(folder, specification, job, stage, module="falling_blocks.q_study"):
     folder.mkdir(parents=True, exist_ok=True)
     marker, stdout, stderr = paths(folder, stage)
     marker.unlink(missing_ok=True)
     (folder / "pause.request").unlink(missing_ok=True)
     offset = stderr.stat().st_size if stderr.exists() else 0
     with stdout.open("ab") as out, stderr.open("ab") as err:
-        argv = [sys.executable, "-u", "-m", "falling_blocks.q_study", "worker",
+        argv = [sys.executable, "-u", "-m", module, "worker",
                 "--output", str(specification), "--job", stage, "--factor", job[0], "--seed", str(job[1])]
         process = subprocess.Popen(argv, stdout=out, stderr=err, creationflags=subprocess.CREATE_NO_WINDOW)
     return process, {"pid": process.pid, "created": psutil.Process(process.pid).create_time(), "offset": offset}
@@ -52,12 +52,13 @@ def error_tail(path, offset):
         return stream.read().decode("utf-8", errors="replace")
 
 
-def run_queue(output, manifest, stage, jobs, directory, complete):
+def run_queue(output, manifest, stage, jobs, directory, complete, *, module="falling_blocks.q_study",
+              initial_peak=INITIAL_PEAK, on_update=None, protect_single=False):
     settings = manifest["settings"]["scheduler"]
     state_file = output / f"scheduler-{stage}.json"
     state = load(state_file) if state_file.exists() else {
         "active": {}, "failures": {}, "pauses": {}, "cap": settings["parallel"],
-        "peak_delta": asdict(INITIAL_PEAK), "wall_s": 0.,
+        "peak_delta": asdict(initial_peak), "wall_s": 0.,
     }
     clock_start = monotonic()
     previous_wall = state["wall_s"]
@@ -118,9 +119,15 @@ def run_queue(output, manifest, stage, jobs, directory, complete):
                 peak = peak.maximum(room.peak_use_since(Headroom(**entry["before"])))
         state["peak_delta"] = asdict(peak)
         record("memory", **telemetry, active=len(active), observed_peak=asdict(peak), cap=state["cap"])
+        if on_update is not None:
+            on_update(state, telemetry)
         critical_samples = critical_samples + 1 if not room.allows(CRITICAL, ZERO) else 0
-        if critical_samples >= 2 and len(active) > 1 and all(not a.get("pause") for a in active.values()):
+        active_floor = 1 if protect_single else 2
+        if critical_samples >= 2 and len(active) >= active_floor and all(not a.get("pause") for a in active.values()):
             key = max(active, key=lambda k: active[k]["started"])
+            if len(active) == 1:
+                peak = peak.maximum(room.peak_use_since(Headroom(**active[key]["before"])))
+                state["peak_delta"] = asdict(peak)
             (directory(lookup[key]) / "pause.request").touch()
             active[key]["pause"] = True
             state["cap"] = lower_cap(state["cap"], len(active))
@@ -131,7 +138,7 @@ def run_queue(output, manifest, stage, jobs, directory, complete):
             folder = directory(lookup[key])
             try:
                 with run_lock(folder):
-                    handle, entry = launch(folder, output, lookup[key], stage)
+                    handle, entry = launch(folder, output, lookup[key], stage, module)
             except OSError as error:
                 if getattr(error, "errno", None) != 13:
                     raise

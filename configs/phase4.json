@@ -1,0 +1,13 @@
+{
+  "schema": 1,
+  "base_commit": "fba78452c79f11254b4cf3f4af4fe5c4a0aa7945",
+  "models": {
+    "A": {"architecture": "mlp", "board": "raw"},
+    "B": {"architecture": "mlp", "board": "binary"},
+    "C": {"architecture": "cnn", "board": "raw"},
+    "D": {"architecture": "cnn", "board": "binary"}
+  },
+  "reserved_evaluation": [30000, 30199],
+  "pilot_pieces": 24000,
+  "scheduler": {"parallel": 3, "max_failures": 3, "startup_seconds": 24, "idle_timeout_seconds": 1800}
+}

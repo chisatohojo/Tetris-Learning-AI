@@ -64,7 +64,7 @@ def values(state, hardware, bytes_used):
         elapsed = max(0, state.get("ended", time()) - start)
     else:
         elapsed = None
-    return progress, {
+    rows = {
         "Phase / 状態": f"{state.get('phase', '—')} / {state.get('stage', '起動待ち')}",
         "学習方式 / 学習ルート": f"{state.get('method', '—')} / {state.get('seed', '—')}",
         "完了ラン": f"{state.get('done_runs', 0)} / {state.get('total_runs', 30)}",
@@ -84,6 +84,10 @@ def values(state, hardware, bytes_used):
         "成果物 / ドライブ空き": f"{bytes_used / GIB:.2f} GiB / {shutil.disk_usage(ROOT).free / GIB:.1f} GiB",
         "エラー状態": state.get("error") or "—",
     }
+    if "updates" in state:
+        del rows["現在世代"]
+        rows["最適化更新回数"] = f"{state['updates']:,}"
+    return progress, rows
 
 
 def main():
@@ -106,11 +110,12 @@ def main():
     from tkinter import ttk
 
     window = tk.Tk()
-    window.title("Tetris Learning AI · Phase 3")
+    phase = "Phase 4" if args.output.name.startswith("phase4") else "Phase 3"
+    window.title(f"Tetris Learning AI · {phase}")
     window.minsize(610, 570)
     body = ttk.Frame(window, padding=20)
     body.pack(fill="both", expand=True)
-    title = ttk.Label(body, text="Phase 3 進捗モニター", font=("Yu Gothic UI", 16, "bold"))
+    title = ttk.Label(body, text=f"{phase} 進捗モニター", font=("Yu Gothic UI", 16, "bold"))
     title.grid(row=0, column=0, columnspan=2, sticky="w", pady=(0, 12))
     progress_bar = ttk.Progressbar(body, maximum=100)
     progress_bar.grid(row=1, column=0, columnspan=2, sticky="ew", pady=(0, 12))
@@ -126,12 +131,17 @@ def main():
         last = read() or last
         progress, rows = values(last, resources(), used)
         progress_bar["value"] = progress
+        for old in status.keys() - rows.keys():
+            label, displayed = status.pop(old)
+            label.destroy()
+            displayed.destroy()
         for i, (name, value) in enumerate(rows.items(), 2):
             if name not in status:
-                ttk.Label(body, text=name).grid(row=i, column=0, sticky="nw", padx=(0, 18), pady=3)
-                status[name] = ttk.Label(body, wraplength=385)
-                status[name].grid(row=i, column=1, sticky="w", pady=3)
-            status[name]["text"] = str(value)
+                status[name] = ttk.Label(body, text=name), ttk.Label(body, wraplength=385)
+            label, displayed = status[name]
+            label.grid(row=i, column=0, sticky="nw", padx=(0, 18), pady=3)
+            displayed.grid(row=i, column=1, sticky="w", pady=3)
+            displayed["text"] = str(value)
         window.after(7000, refresh)
 
     refresh()

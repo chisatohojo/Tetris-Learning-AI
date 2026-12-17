@@ -114,6 +114,13 @@ Phase 3.0〜3.1のGA・NEATは、`phase3-monitor.bat` で読み取り専用の�
 
 成果物は `artifacts/phase3/` に保存します。正式結果のGitHub公開まで行う場合は実行コマンドに `--publish` を追加します。
 
+Phase 4.0〜4.1のCNN・盤面表現比較は以下で開始・再開します。進捗画面は `phase4-monitor.bat` でも起動できます。データ、モデル、グラフ、リプレイは `artifacts/phase4/` に保存します。
+
+```powershell
+.\.venv\Scripts\python.exe -m falling_blocks.phase4 all
+.\.venv\Scripts\python.exe -m pytest -q
+```
+
 - [ゲーム・観測・行動・報酬の仕様](docs/environment-spec.md)
 - [OSS評価と動画公開時の権利確認](docs/oss-review.md)
 - [実験設計](docs/experiment-design.md)
@@ -129,6 +136,7 @@ Phase 3.0〜3.1のGA・NEATは、`phase3-monitor.bat` で読み取り専用の�
 - [Phase 2.2 高割引率の評価結果](docs/phase22-report.md)
 - [Phase 2.3〜2.6 実験プロトコル](docs/phase23-26-protocol.md)
 - [Phase 3.0〜3.1 進化型ネットワークの実験プロトコル](docs/phase30-31-protocol.md)
+- [Phase 4.0〜4.1 CNN・盤面表現の実験プロトコル](docs/phase40-41-protocol.md)
 - [Phase 3.0 研究結果](docs/phase30-report.md)
 - [Phase 3.1 研究結果](docs/phase31-report.md)
 - [Phase 2.3 研究結果](docs/phase23-report.md)
