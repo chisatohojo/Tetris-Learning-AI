@@ -93,6 +93,16 @@ Phase 2.1の既存結果を参照し、同じ5学習seedでDQNのγ=0.9975と0.9
 
 新しい出力と再開状態は `artifacts/phase22/` に保存します。同じ出力先を指定すると完了済みランを省略できます。
 
+### PER・等価配置・500万固定への継続
+
+Phase 2.3〜2.6は既存DQN-Cと3つの変更条件を5学習ルートで比較します。RTX 4060搭載機で共通設定を使う場合、以下で実験から評価・分析まで実行できます。同じコマンドで中断後の回復状態から再開します。
+
+```powershell
+.\.venv\Scripts\python.exe -m falling_blocks.q_study all
+```
+
+新規の出力は `artifacts/phase23-26/` に保存します。`long-selection.json` に検証100 seedで確定した継続条件を、`analysis/` にCSV、PNG、検証済みJSONLの索引を記録します。`30000〜30199` は独立評価用の予約seedです。研究成果の検証・レポート生成・GitHub反映まで自動実行する場合は `q_study` に代えて `falling_blocks.q_study_delivery` を実行します。
+
 ## 開発資料
 
 - [ゲーム・観測・行動・報酬の仕様](docs/environment-spec.md)
@@ -108,5 +118,6 @@ Phase 2.1の既存結果を参照し、同じ5学習seedでDQNのγ=0.9975と0.9
 - [Phase 2.1 再現性検証結果](docs/phase21-report.md)
 - [Phase 2.2 高割引率のプロトコル](docs/phase22-protocol.md)
 - [Phase 2.2 高割引率の評価結果](docs/phase22-report.md)
+- [Phase 2.3〜2.6 実験プロトコル](docs/phase23-26-protocol.md)
 - [ロードマップ](docs/roadmap.md)
 - [第三者ライセンス](THIRD_PARTY_NOTICES.md)
