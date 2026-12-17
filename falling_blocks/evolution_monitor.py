@@ -87,6 +87,8 @@ def values(state, hardware, bytes_used):
     if "updates" in state:
         del rows["現在世代"]
         rows["最適化更新回数"] = f"{state['updates']:,}"
+    if state.get("phase") == "5.3":
+        rows["終了予定（現工程）"] = rows.pop("終了予定（学習）")
     if state.get("waiting_reason"):
         rows["待機理由"] = state["waiting_reason"]
         rows["再開条件"] = state.get("resume_condition", "—")
@@ -94,6 +96,10 @@ def values(state, hardware, bytes_used):
             required = state["commit_required_bytes"]
             missing = max(0, required - hardware["commit_free"])
             rows["不足コミット容量"] = f"{missing / GIB:.2f} GiB（起動に必要な残量 {required / GIB:.2f} GiB）"
+        if "ram_required_bytes" in state:
+            ram = max(0, state["ram_required_bytes"] - hardware["ram_free"])
+            vram = max(0, state["vram_required_mib"] - hardware.get("vram_total", 0) + hardware.get("vram_used", 0))
+            rows["不足 RAM / VRAM"] = f"{ram / GIB:.2f} GiB / {vram} MiB"
     return progress, rows
 
 
@@ -117,7 +123,7 @@ def main():
     from tkinter import ttk
 
     window = tk.Tk()
-    phase = "Phase 4" if args.output.name.startswith("phase4") else "Phase 3"
+    phase = {"phase5": "Phase 5", "phase4": "Phase 4"}.get(args.output.name[:6], "Phase 3")
     window.title(f"Tetris Learning AI · {phase}")
     window.minsize(610, 570)
     body = ttk.Frame(window, padding=20)

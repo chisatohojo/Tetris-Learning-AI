@@ -102,11 +102,15 @@ def checkpoint(folder, state, specification, final=False):
     indexer = config.node_indexer if config is not None else None
     if config is not None:
         config.node_indexer = copy(indexer)
+        # DefaultSpeciesSet.__getstate__ consumes the next species ID too.
+        species_indexer = population.species.indexer
+        population.species.indexer = copy(species_indexer)
     try:
         dump(file, {"specification": specification, "state": state})
     finally:
         if config is not None:
             config.node_indexer = indexer
+            population.species.indexer = species_indexer
     for stale in sorted(directory.glob("g*.pkl"), reverse=True)[2:]:
         stale.unlink()
 
@@ -218,7 +222,11 @@ def train(folder, settings, protocol, method, seed, neat_source, evaluators, sta
             while keys and state["spent"] < target:
                 chosen, slot = batch_plan(keys, target - state["spent"], max(8, evaluators.workers * 4), per)
                 wanted = tuple(label for label in EVENTS if label not in state["events"])
-                results = evaluators([(models[key], state["panel"], cap, slot, wanted) for key in chosen])
+                try:
+                    results = evaluators([(models[key], state["panel"], cap, slot, wanted) for key in chosen])
+                except MemoryError:
+                    checkpoint(folder, state, specification)
+                    raise
                 for key, games in zip(chosen, results):
                     state["results"][key] = [(score, lines, placed) for score, lines, placed, _, _ in games]
                     state["evaluations"] += 1
