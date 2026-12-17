@@ -5,17 +5,59 @@ import torch
 from torch import nn
 
 from .q_collection import ACTIONS, INPUTS
+from .env import HEIGHT, WIDTH
+
+BOARD = HEIGHT * WIDTH
+
+
+def network_inputs(inputs, representation):
+    if representation == "raw":
+        return inputs.float() / 8
+    if representation == "binary":
+        board = inputs[..., :BOARD].ne(0).float()
+        auxiliary = inputs[..., BOARD:].float() / 8
+        return torch.cat((board, auxiliary), dim=-1)
+    raise ValueError(f"Unknown board representation: {representation}")
 
 
 class QNetwork(nn.Sequential):
-    def __init__(self):
+    def __init__(self, representation="raw"):
         super().__init__(
             nn.Linear(INPUTS, 512), nn.ReLU(), nn.Linear(512, 256), nn.ReLU(),
             nn.Linear(256, 128), nn.ReLU(), nn.Linear(128, ACTIONS),
         )
+        self.representation = representation
 
     def forward(self, inputs):
-        return super().forward(inputs.float() / 8)
+        return super().forward(network_inputs(inputs, self.representation))
+
+
+class SpatialQNetwork(nn.Module):
+    def __init__(self, representation):
+        super().__init__()
+        self.representation = representation
+        self.spatial = nn.Sequential(nn.Conv2d(1, 16, 3, padding=1), nn.ReLU(),
+                                     nn.Conv2d(16, 16, 3, padding=1), nn.ReLU(),
+                                     nn.Conv2d(16, 8, 3, padding=1), nn.ReLU())
+        self.head = nn.Sequential(nn.Linear(8 * BOARD + INPUTS - BOARD, 168), nn.ReLU(), nn.Linear(168, ACTIONS))
+
+    def forward(self, inputs):
+        prepared = network_inputs(inputs, self.representation)
+        board = prepared[..., :BOARD].reshape(-1, 1, HEIGHT, WIDTH)
+        features = self.spatial(board).flatten(1).reshape(*prepared.shape[:-1], 8 * BOARD)
+        return self.head(torch.cat((features, prepared[..., BOARD:]), dim=-1))
+
+
+def network_for(config):
+    spec = config.get("model", {"architecture": "mlp", "board": "raw"})
+    representation = spec["board"]
+    if representation not in ("raw", "binary"):
+        raise ValueError(f"Unknown board representation: {representation}")
+    if spec["architecture"] == "mlp":
+        return QNetwork(representation)
+    if spec["architecture"] == "cnn":
+        return SpatialQNetwork(representation)
+    raise ValueError(f"Unknown network architecture: {spec['architecture']}")
 
 
 def validate_scores(scores, mask):
@@ -115,12 +157,15 @@ class Learner:
     def __init__(self, config, algorithm, gamma, device, inference, seeds):
         self.config, self.algorithm, self.gamma, self.device = config, algorithm, gamma, device
         torch.manual_seed(seeds[0])
-        self.online = QNetwork().to(device)
-        self.target = QNetwork().to(device)
+        self.online = network_for(config).to(device)
+        self.target = network_for(config).to(device)
+        if device.type == "cuda" and isinstance(self.online, SpatialQNetwork):
+            self.online.to(memory_format=torch.channels_last)
+            self.target.to(memory_format=torch.channels_last)
         self.target.load_state_dict(self.online.state_dict())
         self.optimizer = torch.optim.Adam(self.online.parameters(), lr=config["learning_rate"],
                                           fused=device.type == "cuda", capturable=device.type == "cuda")
-        self.actor = self.online if inference == device.type else QNetwork()
+        self.actor = self.online if inference == device.type else network_for(config)
         self.actor_dirty = True
         self.replay = Replay(config["capacity"], device)
         self.exploration = np.random.default_rng(seeds[1])

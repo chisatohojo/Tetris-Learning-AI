@@ -13,14 +13,18 @@ from .baselines import simulate
 from .evaluation import Episode, run_episode
 from .experiment import representatives, summarize, survival, write_csv
 from .q_collection import encode
-from .q_learning import QNetwork
+from .q_learning import network_for
 from .q_training import atomic_json, exclusive
 from .replay import verify
 
 
 class Policy:
     def __init__(self, checkpoint, audit=False):
-        self.model = QNetwork().eval()
+        metadata = checkpoint.get("metadata", {})
+        config = metadata.get("config", {})
+        if "model" in metadata and metadata["model"] != config.get("model"):
+            raise ValueError("Checkpoint model metadata differs from its configuration")
+        self.model = network_for(config).eval()
         self.model.load_state_dict(checkpoint["online"])
         self.audit = audit
         self.samples = []
