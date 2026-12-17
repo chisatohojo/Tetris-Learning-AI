@@ -62,3 +62,7 @@ Parts of the tetris game logic are adapted from https://github.com/uvipen/Tetris
 | Apache-2.0 | tzdata |
 
 fonttoolsの追加帰属はwheelの `LICENSE.external` に、Matplotlibのフォント条件は `mpl-data/fonts/ttf/LICENSE_DEJAVU` と `LICENSE_STIX` に収録される。
+
+## Phase 3 NEAT
+
+CodeReclaimersの `neat-python` 2.0.0 はBSD-3-Clause。Python 3.10 x64で公式wheelを使用し、wheelは配布対象外とする。再配布時は同梱の著作権表示、ライセンス条件、免責条項を維持する。 [neat-python v2.0.0 LICENSE](https://github.com/CodeReclaimers/neat-python/blob/v2.0.0/LICENSE) · [PyPI 2.0.0](https://pypi.org/project/neat-python/2.0.0/)

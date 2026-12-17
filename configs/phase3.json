@@ -1,0 +1,19 @@
+{
+  "schema": 1,
+  "base_commit": "fef95ab929d5fc57b48d83a63075672ad042697f",
+  "roots": [726215, 170902193, 454643389, 981238613, 1742201237],
+  "pieces": 1000000,
+  "population": 128,
+  "episodes": 4,
+  "episode_cap": 1000,
+  "reserved": [30000, 30199],
+  "ga": {"elite": 0.1, "tournament": 4, "sigma": 0.15, "mutation_rate": 0.1, "crossover_rate": 0.5},
+  "conditions": {
+    "GA-A": [222, 32, 80],
+    "GA-B": [222, 64, 32, 80],
+    "GA-C": [222, 128, 64, 80],
+    "NEAT-A": {"node_add_prob": 0.03, "conn_add_prob": 0.08, "node_delete_prob": 0.01, "conn_delete_prob": 0.03},
+    "NEAT-B": {"node_add_prob": 0.12, "conn_add_prob": 0.25, "node_delete_prob": 0.03, "conn_delete_prob": 0.06},
+    "NEAT-C": {"node_add_prob": 0.25, "conn_add_prob": 0.50, "node_delete_prob": 0.06, "conn_delete_prob": 0.12}
+  }
+}

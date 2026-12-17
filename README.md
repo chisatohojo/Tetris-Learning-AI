@@ -105,6 +105,15 @@ Phase 2.3〜2.6は既存DQN-Cと3つの変更条件を5学習ルートで比較�
 
 ## 開発資料
 
+Phase 3.0〜3.1のGA・NEATは、`phase3-monitor.bat` で読み取り専用の進捗画面を開けます。学習・評価の再開には同じコマンドを使います。RTX 4060はGAのバッチ推論パイロットに使用し、正式構成はCPU並列を含む実測値で決定します。
+
+```powershell
+.\.venv\Scripts\python.exe -m pip install -r requirements-evaluation.txt
+.\.venv\Scripts\python.exe -m falling_blocks.evolution_study
+```
+
+成果物は `artifacts/phase3/` に保存します。正式結果のGitHub公開まで行う場合は実行コマンドに `--publish` を追加します。
+
 - [ゲーム・観測・行動・報酬の仕様](docs/environment-spec.md)
 - [OSS評価と動画公開時の権利確認](docs/oss-review.md)
 - [実験設計](docs/experiment-design.md)
@@ -119,6 +128,7 @@ Phase 2.3〜2.6は既存DQN-Cと3つの変更条件を5学習ルートで比較�
 - [Phase 2.2 高割引率のプロトコル](docs/phase22-protocol.md)
 - [Phase 2.2 高割引率の評価結果](docs/phase22-report.md)
 - [Phase 2.3〜2.6 実験プロトコル](docs/phase23-26-protocol.md)
+- [Phase 3.0〜3.1 進化型ネットワークの実験プロトコル](docs/phase30-31-protocol.md)
 - [Phase 2.3 研究結果](docs/phase23-report.md)
 - [Phase 2.4 研究結果](docs/phase24-report.md)
 - [Phase 2.5 研究結果](docs/phase25-report.md)

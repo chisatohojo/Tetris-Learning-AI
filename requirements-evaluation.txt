@@ -4,6 +4,7 @@ cycler==0.12.1
 fonttools==4.65.0
 kiwisolver==1.5.1
 matplotlib==3.10.8
+neat-python==2.0.0
 pillow==12.3.0
 psutil==7.2.2
 pyparsing==3.3.4
