@@ -1,0 +1,138 @@
+"""Read-only Windows dashboard for the evolution experiment."""
+
+import argparse
+import json
+import shutil
+import subprocess
+from datetime import datetime, timedelta
+from pathlib import Path
+from time import monotonic, time
+
+import psutil
+
+from .phase21 import ROOT
+from .q_memory import GIB, windows_commit
+
+DEFAULT = ROOT / "artifacts/phase3"
+
+
+def directory_bytes(directory):
+    total = 0
+    for path in directory.rglob("*"):
+        try:
+            if path.is_file():
+                total += path.stat().st_size
+        except FileNotFoundError:
+            continue
+    return total
+
+
+def resources():
+    ram = psutil.virtual_memory()
+    used, limit = windows_commit()
+    result = {"cpu_pct": psutil.cpu_percent(), "ram_used": ram.total - ram.available,
+              "ram_total": ram.total, "ram_free": ram.available, "committed": used,
+              "commit_limit": limit, "commit_free": max(0, limit - used)}
+    try:
+        raw = subprocess.run(["nvidia-smi", "--query-gpu=utilization.gpu,temperature.gpu,memory.used,memory.total",
+                              "--format=csv,noheader,nounits"], capture_output=True, text=True, check=True,
+                             timeout=2, creationflags=subprocess.CREATE_NO_WINDOW)
+        gpu, temperature, used, total = map(int, raw.stdout.splitlines()[0].split(","))
+        result.update(gpu_pct=gpu, temperature=temperature, vram_used=used, vram_total=total)
+    except (OSError, subprocess.SubprocessError, IndexError, ValueError):
+        pass
+    return result
+
+
+def duration(seconds):
+    return "—" if seconds is None else str(timedelta(seconds=max(0, round(seconds))))
+
+
+def values(state, hardware, bytes_used):
+    pieces = state.get("placements", 0)
+    budget = state.get("total_pieces", 0)
+    run_pieces = state.get("run_pieces", 0)
+    run_budget = state.get("run_budget", 0)
+    progress = 100 * pieces / budget if budget else 0
+    eta = state.get("remaining_s")
+    if state.get("started"):
+        start = state["started"]
+        elapsed = max(0, state.get("ended", time()) - start)
+    else:
+        elapsed = None
+    return progress, {
+        "Phase / 状態": f"{state.get('phase', '—')} / {state.get('stage', '起動待ち')}",
+        "学習方式 / 学習ルート": f"{state.get('method', '—')} / {state.get('seed', '—')}",
+        "完了ラン": f"{state.get('done_runs', 0)} / {state.get('total_runs', 30)}",
+        "全体・固定ピース": f"{pieces:,} / {budget:,} ({progress:.2f}%)" if budget else "—",
+        "現ラン・固定ピース": f"{run_pieces:,} / {run_budget:,} ({100 * run_pieces / run_budget:.2f}%)" if run_budget else "—",
+        "現在世代": str(state.get("generation", "—")),
+        "最高 / 平均スコア": f"{state.get('max_score', '—')} / {state.get('mean_score', '—')}",
+        "最高消去行数": str(state.get("max_lines", "—")),
+        "処理速度": f"{state['pieces_per_s']:,.0f} 固定/秒" if "pieces_per_s" in state else "—",
+        "経過 / 推定残り時間": f"{duration(elapsed)} / {duration(eta)}",
+        "終了予定（学習）": (datetime.now() + timedelta(seconds=eta)).strftime("%m/%d %H:%M:%S") if eta else "—",
+        "CPU / GPU / GPU温度": (f"{hardware['cpu_pct']:.0f}% / "
+                                   f"{hardware.get('gpu_pct', '—')}% / {hardware.get('temperature', '—')} °C"),
+        "RAM / VRAM使用量": (f"{hardware['ram_used'] / GIB:.1f}/{hardware['ram_total'] / GIB:.1f} GiB / "
+                             f"{hardware.get('vram_used', '—')}/{hardware.get('vram_total', '—')} MiB"),
+        "Windowsコミット残量": f"{hardware['commit_free'] / GIB:.2f} GiB（上限 {hardware['commit_limit'] / GIB:.2f} GiB）",
+        "成果物 / ドライブ空き": f"{bytes_used / GIB:.2f} GiB / {shutil.disk_usage(ROOT).free / GIB:.1f} GiB",
+        "エラー状態": state.get("error") or "—",
+    }
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--output", type=Path, default=DEFAULT)
+    parser.add_argument("--once", action="store_true")
+    args = parser.parse_args()
+
+    def read():
+        try:
+            return json.loads((args.output / "status.json").read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return {}
+
+    if args.once:
+        print(json.dumps(values(read(), resources(), directory_bytes(args.output))[1], ensure_ascii=True, indent=2))
+        return
+
+    import tkinter as tk
+    from tkinter import ttk
+
+    window = tk.Tk()
+    window.title("Tetris Learning AI · Phase 3")
+    window.minsize(610, 570)
+    body = ttk.Frame(window, padding=20)
+    body.pack(fill="both", expand=True)
+    title = ttk.Label(body, text="Phase 3 進捗モニター", font=("Yu Gothic UI", 16, "bold"))
+    title.grid(row=0, column=0, columnspan=2, sticky="w", pady=(0, 12))
+    progress_bar = ttk.Progressbar(body, maximum=100)
+    progress_bar.grid(row=1, column=0, columnspan=2, sticky="ew", pady=(0, 12))
+    body.columnconfigure(1, weight=1)
+    status = {}
+    updated, used = -600., 0
+    last = {}
+
+    def refresh():
+        nonlocal updated, used, last
+        if monotonic() - updated > 60:
+            used, updated = directory_bytes(args.output), monotonic()
+        last = read() or last
+        progress, rows = values(last, resources(), used)
+        progress_bar["value"] = progress
+        for i, (name, value) in enumerate(rows.items(), 2):
+            if name not in status:
+                ttk.Label(body, text=name).grid(row=i, column=0, sticky="nw", padx=(0, 18), pady=3)
+                status[name] = ttk.Label(body, wraplength=385)
+                status[name].grid(row=i, column=1, sticky="w", pady=3)
+            status[name]["text"] = str(value)
+        window.after(7000, refresh)
+
+    refresh()
+    window.mainloop()
+
+
+if __name__ == "__main__":
+    main()
