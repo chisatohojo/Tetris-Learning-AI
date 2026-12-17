@@ -143,6 +143,14 @@ def long_differences(rows):
     return diffs
 
 
+def growth_summary(differences):
+    groups = defaultdict(list)
+    for row in differences:
+        groups[row["factor"], row["split"], row["role"], row["metric"]].append(row["difference"])
+    return [{"factor": factor, "split": split, "role": role, "metric": metric, "n_seeds": len(values),
+             **statistics(values)} for (factor, split, role, metric), values in sorted(groups.items())]
+
+
 LOG_METRICS = ("placements", "pieces_per_s", "epsilon", "buffer_count", "buffer_nonzero", "reward_rate",
                "interval_reward_rate", "height", "holes", "bumpiness", "hold_rate", "loss", "mean_q",
                "mean_batch_max_q", "td_error", "gradient_norm", "beta", "sampled_reward_rate",
@@ -255,6 +263,15 @@ def inspect_q(output, previous, original, manifest, seed_rows):
 def videos(output, previous, original, manifest, selected):
     folder = output / "analysis/videos"
     rows = []
+
+    def video_result(path, actor, job):
+        marker = path.with_suffix(".json")
+        if marker.exists() and path.exists():
+            return load(marker)
+        metrics = save_replay(path, actor, job)
+        save(marker, metrics)
+        return metrics
+
     for factor in selected:
         values = [(float(read_csv(location(output, (factor, seed), True) /
                                   "evaluation/validation100.csv")[-1]["lines"]), seed)
@@ -265,13 +282,13 @@ def videos(output, previous, original, manifest, selected):
                 output, (factor, seed), True)
             job = jobs("growth", f"{factor}@{point}", 10000, 1, 1000)[0]
             path = folder / f"{factor}-{point:07}-seed10000.jsonl"
-            metrics = save_replay(path, StudyPolicy(checkpoint(source, point)), job)
+            metrics = video_result(path, StudyPolicy(checkpoint(source, point)), job)
             rows.append({"factor": factor, "seed": seed, "placements": point, "environment_seed": job.seed,
                          "lines": metrics["lines"], "pieces": metrics["pieces"], "path": str(path.resolve())})
     for label in ("H-B2", "H-B3"):
         job = jobs("growth", label, 10000, 1, 1000)[0]
         path = folder / f"{label}-seed10000.jsonl"
-        metrics = save_replay(path, lambda observation, mask, rng: choose_action(label, observation, mask, rng), job)
+        metrics = video_result(path, lambda observation, mask, rng: choose_action(label, observation, mask, rng), job)
         rows.append({"factor": label, "seed": None, "placements": None, "environment_seed": job.seed,
                      "lines": metrics["lines"], "pieces": metrics["pieces"], "path": str(path.resolve())})
     return rows
@@ -303,7 +320,8 @@ def analyze(output, previous, original, manifest):
     reference = phase1_reference()
     for name, data in {
         "by_seed": rows, "across_seeds": summary, "factorial_by_seed": contrast_rows,
-        "factorial_summary": contrast_summary, "growth_by_seed": long, "training_curves": history,
+        "factorial_summary": contrast_summary, "growth_by_seed": long, "growth_summary": growth_summary(long),
+        "training_curves": history,
         "training_summary": training, "validation20_curves": validation, "validation_curves": validation100,
         "legal_q": q_values,
         "replay_index": replays, "growth_replay_index": growth, "phase1_reference": reference,

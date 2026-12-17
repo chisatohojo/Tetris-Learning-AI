@@ -113,6 +113,8 @@ def main():
                 raise ValueError(f"Frozen {key} changed")
             if not file.exists():
                 save(file, value)
+        if (output / "analysis/done.json").exists():
+            return
         short = [(factor, seed) for factor in "BCD" for seed in settings["roots"]]
 
         def run(name, jobs):

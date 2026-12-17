@@ -1,6 +1,7 @@
 """Run or adopt the Windows study, verify its records, then publish the reports."""
 
 import argparse
+import csv
 import re
 import subprocess
 import sys
@@ -51,6 +52,17 @@ def check_ledger(output):
                 budget, updates = (5_000_000, 1_247_500) if long else (1_000_000, 247_500)
                 if training["placements"] != budget or training["updates"] != updates or not evaluation["episodes"]:
                     raise ValueError(f"Incomplete training or evaluation: {factor}, {seed}, {long}")
+                with (folder / "evaluation/episodes.csv").open(newline="", encoding="utf-8") as stream:
+                    episodes = list(csv.DictReader(stream))
+                first = manifest["protocol"]["seeds"]["final"][0]
+                for point in evaluation["evaluated"]:
+                    for split, settings in manifest["protocol"]["conditions"].items():
+                        seeds = sorted(int(r["seed"]) for r in episodes
+                                       if r["condition"] == split and int(r["placements"]) == point)
+                        if seeds != list(range(first, first + settings["episodes"])):
+                            raise ValueError(f"Unexpected benchmark panel: {factor}, {seed}, {point}, {split}")
+                if len(episodes) != evaluation["episodes"]:
+                    raise ValueError(f"Unexpected benchmark count: {factor}, {seed}, {long}")
     return result
 
 
