@@ -129,6 +129,7 @@ Phase 3.0〜3.1のGA・NEATは、`phase3-monitor.bat` で読み取り専用の�
 - [Phase 2.2 高割引率の評価結果](docs/phase22-report.md)
 - [Phase 2.3〜2.6 実験プロトコル](docs/phase23-26-protocol.md)
 - [Phase 3.0〜3.1 進化型ネットワークの実験プロトコル](docs/phase30-31-protocol.md)
+- [Phase 3.0 研究結果](docs/phase30-report.md)
 - [Phase 2.3 研究結果](docs/phase23-report.md)
 - [Phase 2.4 研究結果](docs/phase24-report.md)
 - [Phase 2.5 研究結果](docs/phase25-report.md)
