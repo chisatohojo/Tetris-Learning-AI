@@ -68,6 +68,20 @@ def test_neat_fitness_ties_are_randomized_without_modifying_score():
     assert max(scores, key=lambda s: s).tie == max(s.tie for s in scores)
 
 
+def test_random_ties_do_not_reset_neat_species_stagnation():
+    population = neat_population(SETTINGS["conditions"]["NEAT-A"], 12, 222, NEAT)
+    rng = np.random.default_rng(13)
+    initial = set(population.species.species)
+    for _ in range(4):
+        neat_next(population, dict.fromkeys(population.population, 0.), rng)
+    kept = initial & population.species.species.keys()
+    assert kept
+    for identifier in kept:
+        species = population.species.species[identifier]
+        assert species.last_improved == 0
+        assert all(type(score) is float and score == 0 for score in species.fitness_history)
+
+
 def test_neat_checkpoint_does_not_consume_next_node_identifier(tmp_path):
     state = fresh(SETTINGS, "NEAT-A", 12, NEAT)
     live = state["population"].config.genome_config
@@ -89,10 +103,11 @@ def test_budget_boundaries_distinguish_complete_episodes():
     assert len(early) == 1 and early[0][2] == 1 and early[0][-1]
 
 
-def test_resume_preserves_panel_and_champions_and_exact_budget(tmp_path):
+@pytest.mark.parametrize("method", ["GA-A", "NEAT-A"])
+def test_resume_preserves_panel_and_champions_and_exact_budget(tmp_path, method):
     config = SETTINGS | {"pieces": 2331, "population": 8, "episodes": 2, "episode_cap": 70}
     original, interrupted = tmp_path / "direct", tmp_path / "resumed"
-    arguments = (config, PROTOCOL, "GA-A", 77, NEAT)
+    arguments = (config, PROTOCOL, method, 77, NEAT)
 
     class Interrupt(Evaluators):
         def __init__(self):
@@ -117,7 +132,8 @@ def test_resume_preserves_panel_and_champions_and_exact_budget(tmp_path):
     assert len(list((interrupted / "recovery").glob("g*.pkl"))) == 2
     for x in (original / "models").glob("*.pkl"):
         for left, right in zip(restore(x)["model"].layers, restore(interrupted / "models" / x.name)["model"].layers):
-            np.testing.assert_array_equal(left[0], right[0])
+            for a, b in zip(left, right):
+                np.testing.assert_array_equal(a, b)
 
 
 def test_actual_line_event_is_reproducible(tmp_path):

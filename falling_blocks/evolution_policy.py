@@ -78,6 +78,11 @@ class Score(float):
         return (float(self), self.tie) > (float(other), other.tie) if isinstance(other, Score) else super().__gt__(other)
 
 
+def numeric_species_max(scores):
+    """A new random rank on a tied score is not a species fitness improvement."""
+    return max(map(float, scores))
+
+
 @dataclass
 class Sparse:
     layers: tuple
@@ -126,7 +131,9 @@ def neat_population(settings, size, seed, source=ROOT / "configs/phase3-neat.ini
     config.pop_size = size
     for name, value in settings.items():
         setattr(config.genome_config, name, value)
-    return neat.Population(config, seed=seed)
+    population = neat.Population(config, seed=seed)
+    population.reproduction.stagnation.species_fitness_func = numeric_species_max
+    return population
 
 
 def neat_next(population, scores, rng):
