@@ -76,17 +76,19 @@ def rank_correlation(x, y):
     return float(np.corrcoef(rankdata(x), rankdata(y))[0, 1])
 
 
-def read_inputs(output, original, manifest):
+def read_inputs(output, original, manifest, *, conditions=None):
     settings, config, protocol = (manifest[key] for key in ("settings", "phase2", "protocol"))
     seeds = [settings["original_seed"], *settings["additional_seeds"]]
     roots = {seed: original if seed == seeds[0] else seed_directory(output, seed) for seed in seeds}
     charts, diagnostics, seed_rows, evaluations = [], [], [], []
+    conditions = config["conditions"] if conditions is None else conditions
     for seed, root in roots.items():
         selection = load(root / "comparison/selection.json")["per_condition"]
         loaded = [typed_episode(r) for r in read_csv(root / "comparison/episodes.csv")]
         grouped_episodes = {key: list(values) for key, values in
                             by(loaded, lambda row: (row["policy"], row["condition"]))}
-        for condition, (algorithm, gamma) in config["conditions"].items():
+        for condition in conditions:
+            algorithm, gamma = config["conditions"][condition]
             run = root / condition
             status = load(run / "done.json")
             if (status["metadata"]["config"] != (config | {"seed": seed})

@@ -1,0 +1,14 @@
+{
+  "schema": 1,
+  "phase21_commit": "c6e4f8f6547167eb9a37cbdbbde6a85a4cdbeb08",
+  "conditions": {
+    "DQN-D": ["DQN", 0.9975],
+    "DQN-E": ["DQN", 0.999]
+  },
+  "reserved_evaluation": {
+    "seed_range": [30000, 30199],
+    "S": {"seed_range": [30000, 30199], "episodes": 200, "piece_limit": 1000},
+    "L": {"seed_range": [30000, 30049], "episodes": 50, "piece_limit": 10000},
+    "status": "reserved_unrun"
+  }
+}

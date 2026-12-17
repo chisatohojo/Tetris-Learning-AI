@@ -82,6 +82,17 @@ Phase 2の成果物を読み取り、追加4ルート×6条件を `artifacts/pha
 .\.venv\Scripts\python.exe -m falling_blocks.q_reproducibility_report
 ```
 
+### DQN高割引率の検証
+
+Phase 2.1の既存結果を参照し、同じ5学習seedでDQNのγ=0.9975と0.999を追加学習します。検証seedだけで割引率の推奨を固定してから、継続比較用のS/Lパネルで評価します。独立評価用の予約seedは今回の実行には含めません。
+
+```powershell
+.\.venv\Scripts\python.exe -m falling_blocks.phase22 all
+.\.venv\Scripts\python.exe -m falling_blocks.q_high_discount_report
+```
+
+新しい出力と再開状態は `artifacts/phase22/` に保存します。同じ出力先を指定すると完了済みランを省略できます。
+
 ## 開発資料
 
 - [ゲーム・観測・行動・報酬の仕様](docs/environment-spec.md)
@@ -95,5 +106,7 @@ Phase 2の成果物を読み取り、追加4ルート×6条件を `artifacts/pha
 - [Phase 2 評価結果](docs/phase2-report.md)
 - [Phase 2.1 再現性検証プロトコル](docs/phase21-protocol.md)
 - [Phase 2.1 再現性検証結果](docs/phase21-report.md)
+- [Phase 2.2 高割引率のプロトコル](docs/phase22-protocol.md)
+- [Phase 2.2 高割引率の評価結果](docs/phase22-report.md)
 - [ロードマップ](docs/roadmap.md)
 - [第三者ライセンス](THIRD_PARTY_NOTICES.md)
