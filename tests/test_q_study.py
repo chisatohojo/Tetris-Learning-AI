@@ -1,4 +1,5 @@
 from copy import deepcopy
+from dataclasses import asdict
 from pathlib import Path
 
 import numpy as np
@@ -9,6 +10,7 @@ from falling_blocks.phase21 import load, save
 from falling_blocks.q_memory import GIB, Headroom, allocation_failure, lower_cap, windows_commit
 from falling_blocks.q_study import config_for, manifest_for
 from falling_blocks.q_study_evaluation import rank_conditions
+from falling_blocks import q_study_scheduler
 from falling_blocks.q_study_scheduler import MINIMUM
 from falling_blocks.q_training import train as train_legacy
 from falling_blocks.q_variant_training import check_extension, load_recovery, train, training_metadata
@@ -98,6 +100,21 @@ def test_windows_commit_and_scheduler_headroom():
     assert allocation_failure("CUDA error: out of memory")
     assert allocation_failure("WinError 1455: paging file is too small")
     assert not allocation_failure("Checkpoint settings differ")
+
+
+def test_scheduler_does_not_launch_with_commit_below_reserve(tmp_path, monkeypatch):
+    blocked = Headroom(12 * GIB, 4 * GIB - 1, 8 * GIB)
+    ticks = iter(range(12))
+    monkeypatch.setattr(q_study_scheduler, "measure", lambda: (blocked, asdict(blocked)))
+    monkeypatch.setattr(q_study_scheduler, "sleep", lambda _: None)
+    monkeypatch.setattr(q_study_scheduler, "monotonic", lambda: next(ticks))
+    monkeypatch.setattr(q_study_scheduler, "launch", lambda *args: pytest.fail("unsafe launch"))
+    manifest = {"settings": {"scheduler": {"parallel": 3, "startup_seconds": 24, "max_failures": 3,
+                                            "idle_timeout_seconds": 1}}}
+    _, failures = q_study_scheduler.run_queue(tmp_path, manifest, "short-train", [("B", 1)],
+                                              lambda job: tmp_path, lambda job: False)
+    assert failures == ["B-1"]
+    assert '"event": "queue_blocked"' in (tmp_path / "scheduler.jsonl").read_text(encoding="utf-8")
 
 
 def test_condition_selection_requires_all_learning_seeds_and_breaks_ties():
