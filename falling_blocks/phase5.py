@@ -205,14 +205,17 @@ def run(progress):
             if load(folder / "done.json")["placements"] != 5*M:
                 raise ValueError("Wrong budget")
             progress.completed += 1
-            progress.update(done_runs=progress.completed, placements=progress.completed * 4*M)
+            progress.update(done_runs=progress.completed, placements=progress.completed * 4*M, run_pieces=5*M)
     progress.update(stage="正式評価", phase="5.3", remaining_s=None, pieces_per_s=0)
     from .phase5_evaluation import evaluate_all
     evaluate_all(progress)
     progress.update(stage="集計", method="Phase 5", seed="—")
     from .phase5_analysis import analyze
     analyze()
-    progress.update(stage="完了", ended=time(), error=None)
+    progress.update(stage="行動履歴の分析", remaining_s=None)
+    from .phase5_actions import audit
+    audit(progress)
+    progress.update(stage="完了", ended=time(), error=None, remaining_s=0, pieces_per_s=0, workers=0)
 
 
 def main():

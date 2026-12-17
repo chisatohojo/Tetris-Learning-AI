@@ -2,6 +2,19 @@
 
 落ち物パズルで、AIが試行錯誤を通じて獲得する配置戦略を比較する研究プロジェクトです。Phase 0 でゲーム環境と記録を整備し、Phase 1 で5つのベースラインと共通評価ランナーを追加しました。
 
+## Phase 5　長時間学習と行動分析
+
+GA-A、NEAT-Cを各5学習ルートで500万固定まで継続し、通常DQNと重複排除DQNの保存済み結果と比較しました。[研究結果](docs/phase5-report.md) と [実験プロトコル](docs/phase5-protocol.md) に、18方式の比較、世代境界の復元方法、初回消去後の生存と盤面推移をまとめています。
+
+既存のローカル成果物が必要です。Phase 1〜4の `artifacts/phase1-formal`、`phase2-formal`、`phase21`、`phase23-26`、`phase3`、`phase4` に正式評価・モデル・Phase 3の直近2世代と完了時の完全状態を保持してください。これらはGit管理外です。下記はセットアップ後のPowerShellで実行します。
+
+```powershell
+.\.venv\Scripts\python.exe -m pip install -r requirements-evaluation.txt
+.\.venv\Scripts\python.exe -m falling_blocks.phase5
+```
+
+中断時は同じコマンドで再開できます。進捗は別ウィンドウで `phase5-monitor.bat` を起動して確認します。出力先は `artifacts/phase5/`。比較CSVとPNGは `analysis/`、同一環境seedの再生データは `replays/`、用途別索引は `analysis/replays.csv`、各ランの復旧用状態は `runs/` にあります。
+
 ## セットアップ
 
 Windows PowerShell でリポジトリのルートから実行します。検証環境は CPython 3.10.6 x64、Gymnasium 1.2.3 です。VS Code では Python インタープリターに `.venv\Scripts\python.exe` を選択します。

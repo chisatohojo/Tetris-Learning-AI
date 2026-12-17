@@ -6,6 +6,7 @@ from falling_blocks.evolution_training import Evaluators, restore, train
 from falling_blocks.phase5_restore import extend, verify_population
 from falling_blocks.phase5_analysis import moments, paired
 from falling_blocks.phase5_behavior import events, geometry
+from falling_blocks.phase5_actions import inspect_game
 from falling_blocks.phase5_evaluation import jobs, match, play, policy_for, select
 from falling_blocks.evaluation import run_episode
 from falling_blocks.env import board_features
@@ -84,6 +85,12 @@ def test_offline_history_and_verified_replay(method, tmp_path):
     row, frames, actions = play(job, policy)
     match(row, run_episode(job)[0])
     assert len(frames) == row["pieces"] and len(actions) == row["transitions"]
+    if job.mode == "B":
+        audit = list(inspect_game(job.seed, frames))
+        assert len(audit) == len(frames)
+        assert all(available >= cleared for _, _, (_, available, cleared, *_) in audit)
+        if method == "H-B1":
+            assert all(values[1] == values[2] for _, _, values in audit)
     replay(tmp_path / "game.jsonl", job, policy, row)
     with pytest.raises(ValueError, match="mismatch"):
         match(row, row | dict(lines=row["lines"] + 1))

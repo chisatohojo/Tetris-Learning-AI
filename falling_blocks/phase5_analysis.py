@@ -141,12 +141,34 @@ def videos(items):
     return len(checked)
 
 
+def training_events():
+    rows = []
+    for method in METHODS:
+        for root in ROOTS:
+            run = load(directory(OUT, method, root) / "done.json")
+            for event, meta in run["events"].items():
+                origin = OLD if meta["placements"] <= M else OUT
+                path = directory(origin, method, root) / meta["replay"]
+                with path.open(encoding="utf-8") as stream:
+                    header = json.loads(stream.readline())
+                    if (header["experiment"]["training_placements"] != meta["placements"]
+                            or not 0 <= header["seed"] < 10000):
+                        raise ValueError("Training event provenance mismatch")
+                    stream.seek(0)
+                    verify(stream)
+                rows.append(dict(method=method, root=root, event=event, **(meta | {
+                    "replay": path.relative_to(ART).as_posix()})))
+    write_csv(DEST / "training-events.csv", rows)
+    return len(rows)
+
+
 def analyze():
     DEST.mkdir(exist_ok=True)
     items = load(OUT / "catalog.json")
     budgets, structures = ledger()
     hardware()
     count = videos(items)
+    event_count = training_events()
     seeds, episodes, traces, curves = [], [], [], []
     archive = fresh = 0
     seen = set()
@@ -185,4 +207,4 @@ def analyze():
     figures(DEST, seeds, structures, curves, traces)
     save(DEST / "done.json", dict(additional=sum(r["additional"] for r in budgets),
          overhead=sum(r["extra_compute"] for r in budgets), archived=archive, new=fresh, verified=count,
-         unique_models=len(seen)//2, bytes=directory_bytes(OUT)))
+         unique_models=len(seen)//2, training_events=event_count, bytes=directory_bytes(OUT)))
