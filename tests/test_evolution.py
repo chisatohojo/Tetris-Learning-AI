@@ -160,6 +160,10 @@ def test_dashboard_renders_whole_run_and_per_run_budget():
     progress, rows = values(state, hw, 1024)
     assert progress == 10
     assert "25.00%" in rows["現ラン・固定ピース"] and "4.00 GiB" in rows["Windowsコミット残量"]
+    _, evaluation = values(state | {"stage": "正式評価"}, hw, 1024)
+    assert "100.00%" in evaluation["現ラン・固定ピース"]
+    _, finished = values(state | {"stage": "完了"}, hw, 1024)
+    assert finished["現ラン・固定ピース"] == "—"
 
 
 def test_windows_commit_guard_admits_only_workers_that_fit(monkeypatch):

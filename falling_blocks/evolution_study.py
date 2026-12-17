@@ -144,7 +144,8 @@ def run(output, settings, protocol, neat_source, progress, publish, pilot_pid):
         progress.update(phase=phase, stage="集計とテスト", method=family, seed="—", error=None)
         run_command(sys.executable, "-m", "falling_blocks.evolution_report", "--output", str(output),
                     "--family", family, *(["--publish"] if publish else []))
-    progress.update(phase="3.0–3.1", stage="完了", method="GA / NEAT", seed="—", ended=time(), error=None)
+    progress.update(phase="3.0–3.1", stage="完了", method="GA / NEAT", seed="—", run_pieces=0,
+                    run_budget=0, generation="—", max_score="—", mean_score="—", max_lines="—", ended=time(), error=None)
 
 
 def main():

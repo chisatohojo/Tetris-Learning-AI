@@ -53,6 +53,10 @@ def values(state, hardware, bytes_used):
     budget = state.get("total_pieces", 0)
     run_pieces = state.get("run_pieces", 0)
     run_budget = state.get("run_budget", 0)
+    if state.get("stage") in ("正式評価", "集計とテスト"):
+        run_pieces = run_budget
+    if state.get("stage") == "完了":
+        run_pieces = run_budget = 0
     progress = 100 * pieces / budget if budget else 0
     eta = state.get("remaining_s")
     if state.get("started"):
