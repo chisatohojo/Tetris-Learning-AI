@@ -336,7 +336,9 @@ def guarded_pilot(output, manifest, jobs, status):
 def inline_pilot(output, manifest, original, status):
     changed = output / "execution.json"
     if changed.exists():
-        return load(changed)
+        previous = load(changed)
+        if previous["profile"] == "cuda-inline":
+            return previous
     if original["device"] != "cuda":
         raise ValueError("Inline resume preserves the original CUDA backend")
     deadline = monotonic() + 4 * 3600
@@ -374,7 +376,35 @@ def inline_pilot(output, manifest, original, status):
     raise MemoryError("Timed out waiting for safe memory headroom for the inline CUDA pilot")
 
 
-def run(output, previous, publish, monitor, inline_resume=False):
+def parallel_resume(output, manifest, original):
+    file = output / "execution.json"
+    previous = execution_for(output)
+    if previous["profile"] == original["profile"]:
+        return previous
+    if previous["device"] != "cuda" or original["profile"] != "cuda":
+        raise ValueError("Parallel collection must preserve the original CUDA backend")
+    room, _ = measure()
+    peak = Headroom(**original["initial_peak"])
+    if not room.allows(MINIMUM, peak):
+        return previous
+    archive = output / "execution-inline.json"
+    if not archive.exists():
+        save(archive, previous)
+    trials = {(row["factor"], row["device"]): row for row in (*previous["trials"], *original["trials"])}
+    remaining = 0.
+    for factor, speed in original["rates"].items():
+        for seed in manifest["roots"]:
+            progress = location(output, factor, seed) / "progress.json"
+            saved = load(progress)["placements"] if progress.exists() else 0
+            remaining += (manifest["base"]["pieces"] - saved) / speed
+    result = {**original, "trials": list(trials.values()), "original_profile": previous["profile"],
+              "estimated_remaining_after_switch_s": remaining,
+              "operational_change": "Same CUDA backend and eight logical lanes; spawned collectors reinstated after reserve approval"}
+    save(file, result)
+    return result
+
+
+def run(output, previous, publish, monitor, inline_resume=False, parallel_collectors=False):
     settings = load(ROOT / "configs/phase4.json")
     manifest = protocol_for(settings, previous)
     jobs = [(factor, seed) for factor in "BCD" for seed in manifest["roots"]]
@@ -401,8 +431,12 @@ def run(output, previous, publish, monitor, inline_resume=False):
                 status.write("4.0–4.1", END, ended=load(completion)["ended"])
                 return
             selection = guarded_pilot(output, manifest, jobs, status)
-            if inline_resume or (output / "execution.json").exists():
+            if parallel_collectors:
+                selection = parallel_resume(output, manifest, selection)
+            elif inline_resume:
                 selection = inline_pilot(output, manifest, selection, status)
+            else:
+                selection = execution_for(output)
             if shutil.disk_usage(output).free < selection["estimated_checkpoint_bytes"] + 5 * GIB:
                 raise OSError("Insufficient Phase 4 artifact space")
             failures = {}
@@ -447,7 +481,9 @@ def main():
     parser.add_argument("--device", choices=PROFILES)
     parser.add_argument("--publish", action="store_true")
     parser.add_argument("--no-monitor", action="store_true")
-    parser.add_argument("--inline-resume", action="store_true", help="Validate and switch to inline collection on the same CUDA backend")
+    collection = parser.add_mutually_exclusive_group()
+    collection.add_argument("--inline-resume", action="store_true", help="Validate inline collection on the same CUDA backend")
+    collection.add_argument("--parallel-collectors", action="store_true", help="Resume the original collector processes if they fit")
     args = parser.parse_args()
     output = args.output.resolve()
     if output.parent != ROOT / "artifacts" or not output.name.startswith("phase4"):
@@ -455,7 +491,7 @@ def main():
     if args.command == "worker":
         worker(output, args.job, args.factor, args.seed, args.device)
     else:
-        run(output, args.previous.resolve(), args.publish, not args.no_monitor, args.inline_resume)
+        run(output, args.previous.resolve(), args.publish, not args.no_monitor, args.inline_resume, args.parallel_collectors)
 
 
 if __name__ == "__main__":

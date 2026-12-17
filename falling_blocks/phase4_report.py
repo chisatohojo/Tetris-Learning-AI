@@ -101,9 +101,12 @@ def markdown(output, result, tests, elapsed):
         "図、正式評価CSV、初回消去・代表・成長比較リプレイの索引は `artifacts/phase4/analysis/` に保存した。",
     ]
     if pilot.get("original_profile"):
+        history = output / "execution-inline.json"
+        path = ([load(history)["original_profile"], load(history)["profile"], pilot["profile"]] if history.exists()
+                else [pilot["original_profile"], pilot["profile"]])
         estimate = pilot.get("estimated_remaining_after_switch_s")
         remaining = f"切替時点の残り学習見積もりは {estimate/3600:.2f} 時間。" if estimate is not None else ""
-        scope.insert(-3, f"正式学習の途中で `{pilot['original_profile']}` から `{pilot['profile']}` に収集方式を切り替えた。"
+        scope.insert(-3, f"正式学習中の収集方式は {' → '.join(f'`{profile}`' for profile in path)} の順。"
                          "同じ8レーン、探索乱数、Replay、モデル、オプティマイザを各保存点から復元した。" + remaining)
     memory_file = output / "windows-pagefile.json"
     if memory_file.exists():
