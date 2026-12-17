@@ -1,6 +1,8 @@
 """Unattended Phase 2.3–2.6 study. Resume by executing the same command."""
 
 import argparse
+import subprocess
+import sys
 from pathlib import Path
 
 from .phase21 import ROOT, load, save, seed_directory
@@ -85,7 +87,7 @@ def stage_marker(folder, name):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("command", choices=["all", "worker"])
+    parser.add_argument("command", choices=["all", "worker", "select"])
     parser.add_argument("--output", type=Path, default=ROOT / "artifacts/phase23-26")
     parser.add_argument("--settings", type=Path, default=ROOT / "configs/phase23-26.json")
     parser.add_argument("--previous", type=Path, default=ROOT / "artifacts/phase21")
@@ -97,6 +99,11 @@ def main():
     output = args.output.resolve()
     if args.command == "worker":
         run_worker(output, args.job, args.factor, args.seed)
+        return
+    if args.command == "select":
+        from .q_study_evaluation import select_long
+        inputs = load(output / "inputs.json")
+        select_long(output, Path(inputs["previous"]), Path(inputs["original"]), load(output / "manifest.json"))
         return
     previous, original = args.previous.resolve(), args.original.resolve()
     if any(output == path or path in output.parents or output in path.parents for path in (previous, original)):
@@ -131,8 +138,14 @@ def main():
         short_eval_failed = run("short-eval", evaluated)
         if short_failed or short_eval_failed:
             raise RuntimeError("The short cohort is incomplete; independent successful runs were evaluated")
-        from .q_study_evaluation import select_long
-        selected = select_long(output, previous, original, manifest)
+        selection = output / "long-selection.json"
+        if not selection.exists():
+            # A separate selector process releases PyTorch's commit before GPU admission.
+            subprocess.run([sys.executable, "-m", "falling_blocks.q_study", "select", "--output", str(output)],
+                           check=True, creationflags=subprocess.CREATE_NO_WINDOW)
+        selected = load(selection)
+        if selected["criterion"] != "million.validation100.lines" or len(set(selected["selected"])) != 2:
+            raise ValueError("Invalid frozen extension selection")
         long = [(factor, seed) for factor in selected["selected"] for seed in settings["roots"]]
         long_failed = run("long-train", long)
         evaluated = [job for job in long if stage_marker(location(output, job, True), "long-train")]
