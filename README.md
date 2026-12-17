@@ -121,6 +121,8 @@ Phase 4.0〜4.1のCNN・盤面表現比較は以下で開始・再開します�
 .\.venv\Scripts\python.exe -m pytest -q
 ```
 
+CUDAのモデルと最適化状態を維持したまま、プロセスのコミット使用量を抑える必要がある場合は、`phase4 all --inline-resume` が同じ8レーンを1プロセス内で収集する構成を測定してから再開します。
+
 - [ゲーム・観測・行動・報酬の仕様](docs/environment-spec.md)
 - [OSS評価と動画公開時の権利確認](docs/oss-review.md)
 - [実験設計](docs/experiment-design.md)

@@ -52,10 +52,17 @@ def extend_replay(state, old, new):
     storage[tail, -1] = 0
 
 
-def restore(state, learner, metadata, extend=False):
+def recovery_metadata_matches(previous, current, allow_collector_change):
+    if allow_collector_change and previous.get("model") and current.get("model"):
+        return ({key: value for key, value in previous.items() if key != "collector_processes"} ==
+                {key: value for key, value in current.items() if key != "collector_processes"})
+    return previous == current
+
+
+def restore(state, learner, metadata, extend=False, allow_collector_change=False):
     if extend:
         extend_replay(state, state["metadata"], metadata)
-    elif state["metadata"] != metadata:
+    elif not recovery_metadata_matches(state["metadata"], metadata, allow_collector_change):
         raise ValueError("Recovery metadata differs")
     learner.online.load_state_dict(state["online"])
     learner.target.load_state_dict(state["target"])
@@ -192,7 +199,7 @@ def training_metadata(config, workers, inference, seed_range, device):
 
 
 def train(config, output, workers, inference, seed_range, *, source=None, device_name="cuda", until=None,
-          on_checkpoint=None, retain_full_milestones=None, collector_processes=True):
+          on_checkpoint=None, retain_full_milestones=None, collector_processes=True, allow_collector_change=False):
     device = torch.device(device_name)
     torch.set_num_threads(1)
     torch.set_float32_matmul_precision("high" if device.type == "cuda" else "highest")
@@ -206,7 +213,7 @@ def train(config, output, workers, inference, seed_range, *, source=None, device
         done = output / "done.json"
         if done.exists():
             result = json.loads(done.read_text(encoding="utf-8"))
-            if result["metadata"] != metadata:
+            if not recovery_metadata_matches(result["metadata"], metadata, allow_collector_change):
                 raise ValueError("Completed experiment uses different settings")
             return result
         for name in ("models", "recovery"):
@@ -218,7 +225,7 @@ def train(config, output, workers, inference, seed_range, *, source=None, device
                       (network, exploration, sampling))
         fresh = state is None
         if state is not None:
-            lanes, counters = restore(state, learner, metadata)
+            lanes, counters = restore(state, learner, metadata, allow_collector_change=allow_collector_change)
         elif source is not None:
             state = torch.load(source, map_location="cpu", weights_only=False)
             lanes, counters = restore(state, learner, metadata, extend=True)

@@ -73,11 +73,16 @@ def benchmark_location(output, factor, device):
     return output / "pilot" / device / factor
 
 
+def execution_for(output):
+    changed = output / "execution.json"
+    return load(changed) if changed.exists() else load(output / "pilot/selection.json")
+
+
 def worker(output, stage, factor, seed, device):
     manifest = load(output / "manifest.json")
     protocol = manifest["protocol"]
     if stage != "pilot":
-        device = load(output / "pilot/selection.json")["profile"]
+        device = execution_for(output)["profile"]
     compute, collector_processes = PROFILES[device]
     cpu_runtime = output / "runtime/torch-cpu"
     if device == "cpu-lite" or stage == "evaluation" and (cpu_runtime / "torch").exists():
@@ -93,7 +98,7 @@ def worker(output, stage, factor, seed, device):
         from .q_variant_training import train
         result = train(config_for(manifest, factor, seed), folder, manifest["workers"], compute,
                        protocol["seeds"]["train"], device_name=compute, retain_full_milestones=False,
-                       collector_processes=collector_processes)
+                       collector_processes=collector_processes, allow_collector_change=(output / "execution.json").exists())
     else:
         from .phase4_evaluation import evaluate
         result = evaluate(folder, protocol, config_for(manifest, factor, seed))
@@ -289,9 +294,9 @@ def pilot(output, manifest, jobs, status):
     return result
 
 
-def pilot_admission(output):
+def pilot_admission(output, profiles=PROFILES):
     minimum = []
-    for profile in PROFILES:
+    for profile in profiles:
         if profile == "cpu-lite" and not (output / "runtime/torch-cpu/torch").is_dir():
             continue
         deltas = []
@@ -328,7 +333,48 @@ def guarded_pilot(output, manifest, jobs, status):
                     break
 
 
-def run(output, previous, publish, monitor):
+def inline_pilot(output, manifest, original, status):
+    changed = output / "execution.json"
+    if changed.exists():
+        return load(changed)
+    if original["device"] != "cuda":
+        raise ValueError("Inline resume preserves the original CUDA backend")
+    deadline = monotonic() + 4 * 3600
+    while monotonic() < deadline:
+        trials = []
+        for factor in "BCD":
+            status.write("4.1", "省メモリの収集方式を測定", method=NAMES[factor])
+            trials.append(pilot_sample(output, manifest, factor, "cuda-inline"))
+        if all(row["success"] for row in trials):
+            peak = Headroom(0, 0, 0)
+            for row in trials:
+                peak = peak.maximum(Headroom(**row["peak_used"]))
+            rates = {row["factor"]: row["pieces_per_s"] for row in trials}
+            remaining = 0.
+            for factor, rate in rates.items():
+                for seed in manifest["roots"]:
+                    progress = location(output, factor, seed) / "progress.json"
+                    saved = load(progress)["placements"] if progress.exists() else 0
+                    remaining += (manifest["base"]["pieces"] - saved) / rate
+            result = {**original, "profile": "cuda-inline", "trials": [*original["trials"], *trials], "rates": rates,
+                      "initial_peak": asdict(peak), "original_profile": original["profile"],
+                      "estimated_remaining_after_switch_s": remaining,
+                      "operational_change": "Eight unchanged logical lanes collected in the learner process"}
+            save(changed, result)
+            return result
+        required = pilot_admission(output, ("cuda-inline",))
+        status.write("4.1", "メモリ待ち", method="CUDA / 同一プロセス収集", commit_required_bytes=required,
+                     waiting_reason="省メモリ構成のパイロットの起動容量を待機中",
+                     resume_condition=f"コミット残量 {required / GIB:.2f} GiB以上かつ空きRAM {MINIMUM.ram / GIB:.2f} GiB以上")
+        while monotonic() < deadline:
+            sleep(20)
+            room, _ = measure()
+            if room.commit >= required and room.ram >= MINIMUM.ram:
+                break
+    raise MemoryError("Timed out waiting for safe memory headroom for the inline CUDA pilot")
+
+
+def run(output, previous, publish, monitor, inline_resume=False):
     settings = load(ROOT / "configs/phase4.json")
     manifest = protocol_for(settings, previous)
     jobs = [(factor, seed) for factor in "BCD" for seed in manifest["roots"]]
@@ -349,6 +395,8 @@ def run(output, previous, publish, monitor):
                 status.write("4.0–4.1", END, ended=load(completion)["ended"])
                 return
             selection = guarded_pilot(output, manifest, jobs, status)
+            if inline_resume or (output / "execution.json").exists():
+                selection = inline_pilot(output, manifest, selection, status)
             if shutil.disk_usage(output).free < selection["estimated_checkpoint_bytes"] + 5 * GIB:
                 raise OSError("Insufficient Phase 4 artifact space")
             failures = {}
@@ -365,7 +413,8 @@ def run(output, previous, publish, monitor):
                 elapsed, failed = run_queue(output, manifest, stage, stage_jobs, lambda job: location(output, *job),
                                             lambda job: stage_file(location(output, *job), stage).exists(),
                                             module="falling_blocks.phase4", initial_peak=peak, on_update=progress,
-                                            protect_single=True, factor_peaks=per_factor)
+                                            protect_single=True, factor_peaks=per_factor,
+                                            profile=selection["profile"] if stage == "training" else None)
                 save(output / f"{stage}.json", {"elapsed_s": elapsed, "failed": failed})
                 failures[stage] = failed
             if any(failures.values()):
@@ -392,6 +441,7 @@ def main():
     parser.add_argument("--device", choices=PROFILES)
     parser.add_argument("--publish", action="store_true")
     parser.add_argument("--no-monitor", action="store_true")
+    parser.add_argument("--inline-resume", action="store_true", help="Validate and switch to inline collection on the same CUDA backend")
     args = parser.parse_args()
     output = args.output.resolve()
     if output.parent != ROOT / "artifacts" or not output.name.startswith("phase4"):
@@ -399,7 +449,7 @@ def main():
     if args.command == "worker":
         worker(output, args.job, args.factor, args.seed, args.device)
     else:
-        run(output, args.previous.resolve(), args.publish, not args.no_monitor)
+        run(output, args.previous.resolve(), args.publish, not args.no_monitor, args.inline_resume)
 
 
 if __name__ == "__main__":

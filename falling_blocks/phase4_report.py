@@ -10,7 +10,7 @@ from statistics import mean
 from time import sleep, time
 
 from .phase21 import ROOT, load, save
-from .phase4 import DEFAULT, NAMES
+from .phase4 import DEFAULT, NAMES, execution_for
 from .q_memory import GIB
 
 
@@ -30,7 +30,7 @@ def markdown(output, result, tests, elapsed):
     hardware = rows(analysis / "hardware.csv")
     training = rows(analysis / "training-summary.csv")
     refs = rows(analysis / "reference.csv")
-    pilot = load(output / "pilot/selection.json")
+    pilot = execution_for(output)
     by_metric = {(r["factor"], r["role"], r["split"], r["metric"]): r for r in summary}
     benchmarks, goals = [], []
     for factor in "ABCD":
@@ -100,6 +100,21 @@ def markdown(output, result, tests, elapsed):
         f"新規リプレイ {result['new_replays']} 件を検証し、既存リプレイ {result['reused_replays']} 件を索引に追加した。",
         "図、正式評価CSV、初回消去・代表・成長比較リプレイの索引は `artifacts/phase4/analysis/` に保存した。",
     ]
+    if pilot.get("original_profile"):
+        estimate = pilot.get("estimated_remaining_after_switch_s")
+        remaining = f"切替時点の残り学習見積もりは {estimate/3600:.2f} 時間。" if estimate is not None else ""
+        scope.insert(-3, f"正式学習の途中で `{pilot['original_profile']}` から `{pilot['profile']}` に収集方式を切り替えた。"
+                         "同じ8レーン、探索乱数、Replay、モデル、オプティマイザを各保存点から復元した。" + remaining)
+    memory_file = output / "windows-pagefile.json"
+    if memory_file.exists():
+        import json
+        memory = json.loads(memory_file.read_text(encoding="utf-8-sig"))
+        volumes = "、".join(f"`{p['Name']}` 割当{p['AllocatedBaseSize']:,} MiB・使用{p['CurrentUsage']:,} MiB・"
+                            f"ピーク{p['PeakUsage']:,} MiB" for p in memory["page_files"])
+        management = "システム管理" if memory["automatically_managed"] else "手動管理"
+        scope.append(f"調査時のページファイルは{management}（{volumes}）。コミット上限は "
+                     f"{memory['commit_limit_bytes']/GIB:.2f} GiB。Windows設定は維持した。 "
+                     "[Microsoftのページファイル解説](https://learn.microsoft.com/en-us/troubleshoot/windows-client/performance/how-to-determine-the-appropriate-page-file-size-for-64-bit-versions-of-windows)")
     return "\n\n".join(scope) + "\n"
 
 

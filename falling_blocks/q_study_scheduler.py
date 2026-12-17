@@ -53,7 +53,7 @@ def error_tail(path, offset):
 
 
 def run_queue(output, manifest, stage, jobs, directory, complete, *, module="falling_blocks.q_study",
-              initial_peak=INITIAL_PEAK, on_update=None, protect_single=False, factor_peaks=None):
+              initial_peak=INITIAL_PEAK, on_update=None, protect_single=False, factor_peaks=None, profile=None):
     settings = manifest["settings"]["scheduler"]
     state_file = output / f"scheduler-{stage}.json"
     state = load(state_file) if state_file.exists() else {
@@ -61,7 +61,16 @@ def run_queue(output, manifest, stage, jobs, directory, complete, *, module="fal
         "peak_delta": asdict(initial_peak), "wall_s": 0.,
     }
     if factor_peaks is not None:
-        state.setdefault("factor_peaks", {factor: asdict(room) for factor, room in factor_peaks.items()})
+        estimates = {factor: asdict(room) for factor, room in factor_peaks.items()}
+        if "factor_peaks" in state and state.get("profile", "cuda") != profile and profile is not None:
+            if any(alive(entry) for entry in state["active"].values()):
+                raise RuntimeError("A collection profile can only change with all workers stopped")
+            state["factor_peaks"] = estimates
+            state["peak_delta"] = asdict(initial_peak)
+        else:
+            state.setdefault("factor_peaks", estimates)
+        if profile is not None:
+            state["profile"] = profile
     per_factor = state.get("factor_peaks")
     clock_start = monotonic()
     previous_wall = state["wall_s"]
@@ -103,7 +112,14 @@ def run_queue(output, manifest, stage, jobs, directory, complete, *, module="fal
             elif status.get("paused"):
                 state["pauses"][key] = state["pauses"].get(key, 0) + 1
                 record("paused", job=key, placements=status.get("placements"))
-                if state["pauses"][key] >= settings["max_failures"]:
+                stops = state["pauses"][key]
+                if protect_single:
+                    previous = state.setdefault("last_pause_placement", {})
+                    stalled = state.setdefault("stalled_pauses", {})
+                    point = status.get("placements", 0)
+                    stalled[key] = 0 if point > previous.get(key, 0) else stalled.get(key, 0) + 1
+                    previous[key], stops = point, stalled[key]
+                if stops >= settings["max_failures"]:
                     state["failures"][key] = settings["max_failures"]
             else:
                 state["failures"][key] = state["failures"].get(key, 0) + 1

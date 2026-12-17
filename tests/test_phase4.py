@@ -64,8 +64,8 @@ def test_recovery_rewind_retains_two_generations_and_restores_direct_run(tmp_pat
                "retain_full_milestones": False, "collector_processes": False}
     direct, resumed = tmp_path / "direct", tmp_path / "resumed"
     train(config, direct, **runtime)
-    train(config, resumed, until=24, **runtime)
-    train(config, resumed, **runtime)
+    train(config, resumed, until=24, **(runtime | {"collector_processes": True}))
+    train(config, resumed, allow_collector_change=True, **runtime)
     a, b = (load_recovery(source / "recovery") for source in (direct, resumed))
     for key in ("online", "target", "optimizer", "sampler", "exploration", "replay", "updates"):
         equal_state(a[key], b[key])
