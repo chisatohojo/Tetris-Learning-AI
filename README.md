@@ -73,6 +73,15 @@ CUDA対応PyTorchを導入し、リポジトリのルートで実行します。
 
 実行設定は `configs/phase2.json` と `configs/phase2-execution.json`。学習用状態、モデル、学習ログと検証リプレイは `artifacts/phase2-formal/` 以下の各条件、正式評価と図は同ディレクトリ内の `comparison/` に保存します。正式評価は Phase 1 の `episodes.csv` を参照し、別の場所にある場合は `--baselines` を指定します。
 
+### 5学習seedでの再現性検証
+
+Phase 2の成果物を読み取り、追加4ルート×6条件を `artifacts/phase21/` で実行します。同じコマンドで未完了ランを再開できます。集約結果・グラフ・成長比較リプレイは `analysis/` に保存します。
+
+```powershell
+.\.venv\Scripts\python.exe -m falling_blocks.phase21 all
+.\.venv\Scripts\python.exe -m falling_blocks.q_reproducibility_report
+```
+
 ## 開発資料
 
 - [ゲーム・観測・行動・報酬の仕様](docs/environment-spec.md)
@@ -84,5 +93,7 @@ CUDA対応PyTorchを導入し、リポジトリのルートで実行します。
 - [Phase 1 評価結果](docs/phase1-report.md)
 - [Phase 2 学習・評価プロトコル](docs/phase2-protocol.md)
 - [Phase 2 評価結果](docs/phase2-report.md)
+- [Phase 2.1 再現性検証プロトコル](docs/phase21-protocol.md)
+- [Phase 2.1 再現性検証結果](docs/phase21-report.md)
 - [ロードマップ](docs/roadmap.md)
 - [第三者ライセンス](THIRD_PARTY_NOTICES.md)

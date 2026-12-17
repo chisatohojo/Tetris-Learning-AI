@@ -1,0 +1,18 @@
+{
+  "schema": 1,
+  "phase2_commit": "d87f1257b402d77b0fc170c1354d15fcf98b2cb6",
+  "original_seed": 726215,
+  "additional_seeds": [170902193, 454643389, 981238613, 1742201237],
+  "concurrent_runs": 3,
+  "minimum_available_ram_gib": 2.5,
+  "minimum_available_vram_mib": 1900,
+  "maximum_job_attempts": 3,
+  "collapse": {
+    "metric": "validation20.mean_lines",
+    "minimum_peak": 0.5,
+    "minimum_drop": 0.25,
+    "relative_drop": 0.5,
+    "consecutive_checkpoints": 2
+  },
+  "growth_checkpoints": [0, 25000, 100000, 500000, 1000000]
+}
