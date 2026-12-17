@@ -374,6 +374,8 @@ def report_files(output, tests):
     contrasts = read_csv(analysis / "factorial_summary.csv")
     reference = read_csv(analysis / "phase1_reference.csv")
     validation = read_csv(analysis / "validation_curves.csv")
+    history = read_csv(analysis / "training_curves.csv")
+    legal_q = read_csv(analysis / "legal_q.csv")
 
     def metrics(phase, factor, role, split):
         return {r["metric"]: r for r in summary if (r["phase"], r["factor"], r["role"], r["split"], r["within_seed"])
@@ -416,7 +418,19 @@ def report_files(output, tests):
                  for entry in ranking["entries"] if entry["factor"] == factor]
         selection_averages.append((factor, *[float(np.mean([p[k] for p in picks])) for k in ("lines", "pieces", "score")]))
     recommendation = min(selection_averages, key=lambda entry: (-entry[1], -entry[2], -entry[3], entry[0]))
-    long_terminal = [r for r in validation if r["phase"] == "long" and r["placements"] == 5_000_000]
+    long_terminal = [r for r in validation if r["phase"] == "long" and int(r["placements"]) == 5_000_000]
+    if len(long_terminal) != 10:
+        raise ValueError("Expected the ten completed five-million validation panels")
+    first, second = result["selected"]
+    final_scores = {(r["factor"], int(r["seed"]), r["split"]): float(r["lines_mean"])
+                    for r in read_csv(analysis / "by_seed.csv") if r["phase"] == "long" and r["role"] == "m5000000"}
+    paired_growth = [(seed, *(final_scores[first, seed, split] - final_scores[second, seed, split] for split in "SL"))
+                     for seed in sorted({key[1] for key in final_scores})]
+    finals = [statistics([r[i] for r in paired_growth]) for i in (1, 2)]
+    paired_table = table(("学習ルート", "Sの消去行差", "Lの消去行差"),
+                         [(seed, number(s), number(l)) for seed, s, l in paired_growth] +
+                         [(label, *(number(r[stat]) for r in finals)) for label, stat in
+                          (("平均", "mean"), ("中央値", "median"), ("標本SD", "sd"), ("最小", "min"), ("最大", "max"))])
     stages = table(("工程", "実測時間（時）"), [(name, number(seconds / 3600)) for name, seconds in result["stages_s"].items()])
     comparison_ref = table(("方策", "評価", "スコア", "消去行", "固定数", "100固定あたり消去行", "上限到達率"), [
         (r["policy"], r["split"], *(number(r[f"{key}_mean"]) for key in ("score", "lines", "pieces", "lines_per_100")),
@@ -432,6 +446,16 @@ def report_files(output, tests):
         (r["split"], r["role"], r["metric"], r["effect"], *(number(r[k]) for k in ("mean", "median", "sd", "min", "max")),
          f"{r['positive']}/5") for r in contrasts if r["metric"] in {"lines", "pieces", "score"}
     ])
+    q_diagnostics = table(("条件", "学習中の最大Q指標のピーク", "100万固定での公開観測パネルの合法Q最大"), [
+        (factor, number(max(float(r["mean_batch_max_q"]) for r in history
+                            if r["factor"] == factor and r["phase"] == "short" and r["mean_batch_max_q"])),
+         number(max(float(r["max"]) for r in legal_q if r["factor"] == factor and r["phase"] == "short"
+                    and int(r["placements"]) == 1_000_000 and r["kind"] == "all_legal"))) for factor in "ABCD"
+    ])
+    collapse = load(output / "manifest.json")["collapse"]
+    collapse_description = (f"崩壊フラグは検証20 seedの平均消去行で、ピーク {collapse['minimum_peak']} 行以上を起点に、"
+                            f"{collapse['minimum_drop']} 行とピークの {collapse['relative_drop']:.0%} のうち大きい閾値以上の低下が、"
+                            f"{collapse['consecutive_checkpoints']} 保存点連続した場合に数える。")
     return {
         "phase23-report.md": ("# Phase 2.3　Prioritized Experience Replay\n\n"
                               "比例PERを5ルートで各100万固定まで実行した。既存一様抽選Aを対応比較に使用した。\n\n"
@@ -446,14 +470,17 @@ def report_files(output, tests):
                               "学習ルート内の対応差で2×2比較を行った。正負の方向と標本SDを併記する。"
                               "各効果はこの設定と5学習ルートにおける探索的比較。\n\n" + short("ABCD") +
                               "\n\n## 対応差\n\n" + factorial_table + "\n\n## 学習実測\n\n"
-                              + group_diagnostics("D") + shared),
+                              + group_diagnostics("D") + "\n\n## Q値の規模\n\n" + q_diagnostics +
+                              "\n\n学習中の列はログ区間ごとのバッチ最大Qの平均からピークを取り、全学習ルートで最大を集計した。"
+                              "検証時の列は同じ公開観測パネル上で集計した。BとDの学習中に大きなQ推定値が観測された。" + shared),
         "phase26-report.md": ("# Phase 2.6　500万固定までの継続学習\n\n"
                               "## 条件選択\n\n" + table(("順位", "条件", "検証・平均消去行", "平均固定数", "平均スコア"), [
                                   (i, r["factor"], *(number(r[k]) for k in ("lines", "pieces", "score")))
                                   for i, r in enumerate(ranking["ranking"], 1)
                               ]) + "\n\n## 継続ベンチマーク\n\n" + comparison(long_rows) +
+                              f"\n\n500万固定での同一学習ルート内の条件差（{first} − {second}）を示す。\n\n" + paired_table +
                               "\n\n## Phase 1のルールベース方策\n\n" + comparison_ref +
-                              "\n\n## 安定性と推奨\n\n" + stabilities +
+                              "\n\n## 安定性と推奨\n\n" + stabilities + "\n\n" + collapse_description +
                               f"\n\n検証選択モデルをルート等重みで比較すると条件 {recommendation[0]} が首位（平均消去行 {number(recommendation[1])}）。"
                               f"500万固定で検証を終えたのは {len(long_terminal)} ラン。次の方式比較ではこの条件を候補として維持し、"
                               "従来のDQN-CおよびPhase 1のルールベースと固定数・壁時計の両方を揃えて比較する。"
