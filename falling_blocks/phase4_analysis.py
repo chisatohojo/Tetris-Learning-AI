@@ -138,6 +138,12 @@ def references():
     return rows
 
 
+def growth_points(config, chosen):
+    saved = config["checkpoints"]
+    landmarks = (0, 50_000, 300_000, 500_000, config["pieces"])
+    return sorted({chosen, *(min(saved, key=lambda point: (abs(point - step), point)) for step in landmarks)})
+
+
 def analyze(output):
     from .phase4_plots import figures
 
@@ -199,7 +205,7 @@ def analyze(output):
         seed = sorted(final_validation, key=lambda k: (final_validation[k], k))[2]
         source = models[manifest["roots"].index(seed)]
         choice = load(source / "evaluation/choice.json")["placements"]
-        for point in sorted({0, 50_000, 250_000, 500_000, 1_000_000, choice}):
+        for point in growth_points(manifest["base"], choice):
             path = folder / "growth" / f"{factor}-{point:07}-seed10000.jsonl"
             # Each growth replay uses the same validation environment seed.
             job = jobs("growth", f"{NAMES[factor]}@{point}", 10000, 1, 1000)[0]

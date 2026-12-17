@@ -3,7 +3,7 @@ import pytest
 import torch
 
 from falling_blocks.env import FallingBlocks, Settings
-from falling_blocks.phase4_analysis import contrasts, panel, stats
+from falling_blocks.phase4_analysis import contrasts, growth_points, panel, stats
 from falling_blocks.q_analysis import Policy, load_checkpoint
 from falling_blocks.q_collection import Collector, Lane
 from falling_blocks.q_learning import QNetwork, network_for, network_inputs
@@ -107,3 +107,8 @@ def test_thresholds_and_factorial_differences_use_learning_roots():
     first = {r["effect"]: r for r in summary if (r["role"], r["split"]) == ("million", "S")}
     assert [first[key]["mean"] for key in ("CNN", "Binary", "interaction")] == [5, 4, 4]
     assert first["CNN"]["n"] == 5 and first["CNN"]["sd"] == 0
+
+
+def test_growth_video_points_are_real_saved_checkpoints():
+    protocol = {"pieces": 1_000_000, "checkpoints": [0, 50_000, 200_000, 300_000, 500_000, 800_000, 1_000_000]}
+    assert growth_points(protocol, 800_000) == [0, 50_000, 300_000, 500_000, 800_000, 1_000_000]
