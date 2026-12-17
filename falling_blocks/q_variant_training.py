@@ -1,0 +1,296 @@
+"""Phase 2 research variants with safe continuation and versioned recovery."""
+
+import json
+import pickle
+from contextlib import ExitStack
+from time import perf_counter
+
+import numpy as np
+import torch
+
+from .env import FallingBlocks, Settings
+from .q_collection import Collector
+from .q_equivalence import ResearchLane
+from .q_learning import Learner
+from .q_priority import PriorityLearner
+from .q_training import atomic_json, atomic_save, exclusive, make_checkpoint, rewind_log, seeds_for
+from .replay import Recorder, verify, versions
+
+
+def check_extension(old, new):
+    allowed = {"pieces", "checkpoints"}
+    before, after = old["config"], new["config"]
+    if ({k: v for k, v in old.items() if k != "config"} !=
+            {k: v for k, v in new.items() if k != "config"}
+            or {k: v for k, v in before.items() if k not in allowed} !=
+            {k: v for k, v in after.items() if k not in allowed}):
+        raise ValueError("Continuation allows only budget and checkpoint changes")
+    point = before["pieces"]
+    if point >= after["pieces"] or point not in after["checkpoints"] or point % old["workers"]:
+        raise ValueError("Continuation requires the original aligned terminal milestone")
+    if after["pieces"] not in after["checkpoints"] or any(p < point for p in after["checkpoints"]):
+        raise ValueError("Invalid extended checkpoint schedule")
+
+
+def extend_replay(state, old, new):
+    check_extension(old, new)
+    before = old["config"]
+    point = before["pieces"]
+    expected = max(0, point // before["train_frequency"] -
+                   before["learning_starts"] // before["train_frequency"])
+    if state["counters"]["placements"] != point or state["updates"] != expected:
+        raise ValueError("Source checkpoint is not fully trained to the original budget")
+    replay = state["replay"]
+    storage = replay["storage"]
+    # The original terminal collection does not reset surviving lanes. Only the
+    # replay's experiment-boundary truncation bits need to be removed.
+    count = min(old["workers"], before["capacity"], before["log_interval"],
+                point % before["log_interval"] or before["log_interval"])
+    tail = (np.arange(-count, 0) + replay["cursor"]) % before["capacity"]
+    if not torch.equal(storage[tail, -1].bool(), ~storage[tail, -2].bool()):
+        raise ValueError("Original budget truncation markers do not match live successors")
+    storage[tail, -1] = 0
+
+
+def restore(state, learner, metadata, extend=False):
+    if extend:
+        extend_replay(state, state["metadata"], metadata)
+    elif state["metadata"] != metadata:
+        raise ValueError("Recovery metadata differs")
+    learner.online.load_state_dict(state["online"])
+    learner.target.load_state_dict(state["target"])
+    learner.optimizer.load_state_dict(state["optimizer"])
+    learner.replay.restore(state["replay"])
+    learner.exploration.bit_generator.state = state["exploration"]
+    learner.sampler.bit_generator.state = state["sampler"]
+    torch.set_rng_state(state["torch"])
+    if state["cuda"] is not None:
+        torch.cuda.set_rng_state(state["cuda"], learner.device)
+    learner.updates = state["updates"]
+    learner.window.copy_(state["window"])
+    return [ResearchLane.upgrade(lane) for lane in state["lanes"]], state["counters"]
+
+
+def load_recovery(directory):
+    paths = sorted(directory.glob("*.pt"), key=lambda p: int(p.stem.removeprefix("r-")), reverse=True)
+    attempts = []
+    for path in paths:
+        try:
+            return torch.load(path, map_location="cpu", weights_only=False)
+        except (OSError, RuntimeError, EOFError, pickle.UnpicklingError) as error:
+            attempts.append(f"{path.name}: {error}")
+    if attempts:
+        raise RuntimeError(f"No readable recovery file: {'; '.join(attempts)}")
+    return None
+
+
+def persist(learner, collector, state, metadata, output, milestones, retain_history):
+    placements = state["placements"]
+    if placements in milestones:
+        atomic_save(output / "models" / f"{placements:07}.pt", {
+            "metadata": metadata, "placements": placements, "online": learner.online.state_dict(),
+        })
+    keep = placements == metadata["config"]["pieces"] or retain_history and placements in milestones
+    directory = output / "recovery"
+    file = directory / f"{'' if keep else 'r-'}{placements:07}.pt"
+    atomic_save(file, make_checkpoint(learner, collector, state, metadata))
+    atomic_json(output / "progress.json", {"placements": placements, "checkpoint": file.relative_to(output).as_posix()})
+    for stale in sorted(directory.glob("r-*.pt"), reverse=True)[2:]:
+        stale.unlink()
+
+
+def learn_batch(learner, state, count, observations, masks, collector, config, episodes):
+    placements = state["placements"]
+    actions = learner.actions(observations[:count], masks[:count], placements)
+    after, after_mask, reward, terminal, live, masks_live, stats, events = zip(*collector.step(actions.tolist()))
+    after, after_mask = np.stack(after), np.stack(after_mask)
+    reward, terminal = np.asarray(reward), np.asarray(terminal)
+    truncation = (~terminal) if placements + count == config["pieces"] else np.zeros(count, bool)
+    window = state["window_stats"]
+    stats_array = np.asarray(stats)
+    for i in np.flatnonzero(terminal):
+        score, lines, pieces = map(int, stats_array[i, -3:])
+        episodes.write(json.dumps({"placements": placements + int(i) + 1, "score": score,
+                                   "lines": lines, "pieces": pieces, "lines_per_100": 100 * lines / pieces}) + "\n")
+    for i, lane_events in enumerate(events):
+        for label, seed, trace, cleared in lane_events:
+            state["events"].setdefault(label, (placements + i + 1, seed, trace, int(cleared)))
+    positives = np.flatnonzero(reward)
+    if len(positives) and state["first_clear"] is None:
+        state["first_clear"] = placements + int(positives[0]) + 1
+    state["rewarded"] += len(positives)
+    window[0] += len(positives)
+    for i, value in enumerate(np.bincount(stats_array[:, 0], minlength=5)[1:], 1):
+        window[i] += int(value)
+    for i, value in enumerate((*stats_array[:, 1:4].sum(axis=0), (actions >= 40).sum()), 5):
+        window[i] += int(value)
+    for i, value in enumerate(np.bincount(stats_array[:, 4], minlength=10), 9):
+        window[i] += int(value)
+    window[19] += count
+    begin = 0
+    for end in range(1, count + 1):
+        tick = placements + end
+        update = tick % config["train_frequency"] == 0
+        if end < count and not update:
+            continue
+        segment = slice(begin, end)
+        learner.replay.append(board=observations[segment], next_board=after[segment],
+                              mask=after_mask[segment], action=actions[segment], reward=reward[segment],
+                              terminated=terminal[segment], truncated=truncation[segment])
+        begin = end
+        if update and tick > config["learning_starts"]:
+            if isinstance(learner, PriorityLearner):
+                learner.update(tick)
+            else:
+                learner.update()
+        if tick % config["target_interval"] == 0:
+            learner.target.load_state_dict(learner.online.state_dict())
+    observations[:count], masks[:count] = np.stack(live), np.stack(masks_live)
+    state["placements"] += count
+
+
+def export_events(events, output):
+    destination = output / "events"
+    destination.mkdir(exist_ok=True)
+    rows = {}
+    for label, (tick, seed, actions, cleared) in events.items():
+        path = destination / f"{label}.jsonl"
+        if not path.exists():
+            env = FallingBlocks(Settings("B"))
+            observation, info = env.reset(seed=int(seed))
+            temporary = path.with_suffix(".tmp")
+            with temporary.open("w", encoding="utf-8") as stream:
+                recorder = Recorder(stream, env, observation, info, {"event": label, "training_placements": tick})
+                total = 0
+                for action in actions:
+                    result = env.step(int(action))
+                    recorder.step(action, result)
+                    info = result[4]
+                    count = info["lines"] - total
+                    total = info["lines"]
+                if not actions or count != cleared:
+                    raise ValueError("Historical event replay does not match its line clear")
+                recorder.finish(info["end_reason"] or "user_quit", info["steps"])
+            with temporary.open(encoding="utf-8") as stream:
+                verify(stream)
+            temporary.replace(path)
+        rows[label] = {"placements": tick, "environment_seed": int(seed), "lines": cleared,
+                       "replay": path.relative_to(output).as_posix()}
+    return rows
+
+
+def training_metadata(config, workers, inference, seed_range, device):
+    return {"config": config, "condition": "DQN-C", "workers": workers, "inference": inference,
+            "seed_range": list(seed_range), "environment": versions(), "torch": str(torch.__version__),
+            "device": str(device)}
+
+
+def train(config, output, workers, inference, seed_range, *, source=None, device_name="cuda", until=None,
+          on_checkpoint=None):
+    device = torch.device(device_name)
+    torch.set_num_threads(1)
+    torch.set_float32_matmul_precision("high" if device.type == "cuda" else "highest")
+    metadata = training_metadata(config, workers, inference, seed_range, device)
+    goal = config["pieces"] if until is None else min(until, config["pieces"])
+    with exclusive(output), ExitStack() as stack:
+        done = output / "done.json"
+        if done.exists():
+            result = json.loads(done.read_text(encoding="utf-8"))
+            if result["metadata"] != metadata:
+                raise ValueError("Completed experiment uses different settings")
+            return result
+        for name in ("models", "recovery"):
+            (output / name).mkdir(exist_ok=True)
+        state = load_recovery(output / "recovery")
+        network, exploration, sampling, lanes_seed = seeds_for(config, "DQN-C", workers)
+        cls = PriorityLearner if "per" in config else Learner
+        learner = cls(config, "DQN", config["conditions"]["DQN-C"][1], device, inference,
+                      (network, exploration, sampling))
+        fresh = state is None
+        if state is not None:
+            lanes, counters = restore(state, learner, metadata)
+        elif source is not None:
+            state = torch.load(source, map_location="cpu", weights_only=False)
+            lanes, counters = restore(state, learner, metadata, extend=True)
+            counters["start_placements"] = counters["placements"]
+            counters["inherited_elapsed_s"] = counters["elapsed_s"]
+        else:
+            lanes = [ResearchLane(seed, seed_range, config.get("deduplicate", False)) for seed in lanes_seed]
+            counters = {"placements": 0, "first_clear": None, "rewarded": 0, "elapsed_s": 0.,
+                        "last_logged_updates": 0, "window_stats": [0] * 20}
+        del state
+        counters.setdefault("events", {})
+        start = counters.setdefault("start_placements", 0)
+        inherited = counters.setdefault("inherited_elapsed_s", 0.)
+        if counters["placements"] > goal:
+            raise ValueError("Requested stop precedes recovery state")
+        milestones = set(config["checkpoints"])
+        interval = config["log_interval"]
+        for name in ("training.jsonl", "episodes.jsonl"):
+            rewind_log(output / name, counters["placements"])
+        collector = stack.enter_context(Collector(lanes))
+        log = stack.enter_context((output / "training.jsonl").open("a", encoding="utf-8"))
+        episodes = stack.enter_context((output / "episodes.jsonl").open("a", encoding="utf-8"))
+        observations, masks = map(np.stack, zip(*(lane.state() for lane in lanes)))
+        initial_time = counters["elapsed_s"]
+        started = previous = perf_counter()
+        previous_placements = placements = counters["placements"]
+        pause = output / "pause.request"
+        if fresh:
+            persist(learner, collector, counters, metadata, output, milestones, not start)
+        if on_checkpoint is not None and placements in milestones:
+            on_checkpoint(placements)
+        while placements < goal:
+            boundary = min(goal, (placements // interval + 1) * interval,
+                           min(p for p in milestones | {goal} if p > placements))
+            count = min(workers, boundary - placements)
+            learn_batch(learner, counters, count, observations, masks, collector, config, episodes)
+            placements = counters["placements"]
+            if placements != boundary:
+                continue
+            length = placements - previous_placements
+            now = perf_counter()
+            counters["elapsed_s"] = initial_time + now - started
+            updates = learner.updates
+            metrics = learner.metrics(updates - counters["last_logged_updates"])
+            window = counters["window_stats"]
+            record = {
+                "placements": placements, "elapsed_s": counters["elapsed_s"], "updates": updates,
+                "pieces_per_s": length / max(now - previous, 1e-9),
+                "epsilon": learner.epsilon(placements), "buffer_count": learner.replay.count,
+                "buffer_nonzero": learner.replay.nonzero, "first_clear": counters["first_clear"],
+                "reward_rate": counters["rewarded"] / placements, "interval_reward_rate": window[0] / window[19],
+                "clears": window[1:5], "columns": window[9:19], "height": window[5] / window[19],
+                "holes": window[6] / window[19], "bumpiness": window[7] / window[19],
+                "hold_rate": window[8] / window[19], **metrics,
+            }
+            log.write(json.dumps(record, allow_nan=False) + "\n")
+            log.flush()
+            episodes.flush()
+            counters["last_logged_updates"] = updates
+            counters["window_stats"] = [0] * 20
+            stop = pause.exists()
+            if placements in milestones or placements == goal or placements % config["recovery_interval"] == 0 or stop:
+                persist(learner, collector, counters, metadata, output, milestones, not start)
+            if stop and placements < goal:
+                pause.unlink(missing_ok=True)
+                return {"paused": True, "placements": placements}
+            if on_checkpoint is not None and placements in milestones:
+                on_checkpoint(placements)
+            if placements % 100_000 == 0 or placements == goal:
+                print(json.dumps(record, allow_nan=False), flush=True)
+            previous_placements, previous = placements, perf_counter()
+        elapsed = initial_time + perf_counter() - started
+        result = {
+            **{key: value for key, value in counters.items() if key != "events"},
+            "elapsed_s": elapsed, "new_elapsed_s": elapsed - inherited, "updates": learner.updates,
+            "epsilon": learner.epsilon(placements), "buffer_count": learner.replay.count,
+            "buffer_nonzero": learner.replay.nonzero,
+            "pieces_per_s": (placements - start) / max(elapsed - inherited, 1e-9),
+            "peak_torch_vram_bytes": torch.cuda.max_memory_allocated(device) if device.type == "cuda" else 0,
+            "metadata": metadata,
+        }
+        if placements == config["pieces"]:
+            result["events"] = export_events(counters["events"], output)
+            atomic_json(done, result)
+        return result

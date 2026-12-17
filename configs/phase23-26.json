@@ -1,0 +1,16 @@
+{
+  "schema": 1,
+  "base_commit": "a6ac1d74f2891b4560f384a43c67f16424c83754",
+  "roots": [726215, 170902193, 454643389, 981238613, 1742201237],
+  "factors": {
+    "A": {"per": false, "deduplicate": false},
+    "B": {"per": true, "deduplicate": false},
+    "C": {"per": false, "deduplicate": true},
+    "D": {"per": true, "deduplicate": true}
+  },
+  "per": {"alpha": 0.6, "beta_start": 0.4, "beta_until": 1000000, "epsilon": 0.000001},
+  "long_checkpoints": [1000000, 1250000, 1500000, 1750000, 2000000, 2500000, 3000000, 3500000, 4000000, 4500000, 5000000],
+  "long_benchmarks": [2000000, 3000000, 4000000, 5000000],
+  "reserved_evaluation": [30000, 30199],
+  "scheduler": {"parallel": 3, "max_failures": 3, "startup_seconds": 24, "idle_timeout_seconds": 1800}
+}
