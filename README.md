@@ -139,6 +139,7 @@ CUDAのモデルと最適化状態を維持したまま、プロセスのコミ�
 - [Phase 2.3〜2.6 実験プロトコル](docs/phase23-26-protocol.md)
 - [Phase 3.0〜3.1 進化型ネットワークの実験プロトコル](docs/phase30-31-protocol.md)
 - [Phase 4.0〜4.1 CNN・盤面表現の実験プロトコル](docs/phase40-41-protocol.md)
+- [Phase 4.0〜4.1 研究結果](docs/phase4-report.md)
 - [Phase 3.0 研究結果](docs/phase30-report.md)
 - [Phase 3.1 研究結果](docs/phase31-report.md)
 - [Phase 2.3 研究結果](docs/phase23-report.md)
