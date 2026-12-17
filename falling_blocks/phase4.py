@@ -14,7 +14,7 @@ for variable in ("OPENBLAS_NUM_THREADS", "OMP_NUM_THREADS", "MKL_NUM_THREADS"):
     os.environ[variable] = "1"
 
 from .phase21 import ROOT, load, save
-from .q_memory import GIB, MIB, Headroom, measure, run_lock
+from .q_memory import COMMIT_EMERGENCY_RESERVE, COMMIT_START_RESERVE, GIB, Headroom, measure, run_lock
 from .q_study_scheduler import MINIMUM, ZERO, paths, run_queue
 
 DEFAULT = ROOT / "artifacts/phase4"
@@ -227,8 +227,8 @@ def pilot_sample(output, manifest, factor, device):
             room, telemetry = measure()
             worst = Headroom(min(worst.ram, room.ram), min(worst.commit, room.commit), min(worst.vram, room.vram))
             samples.append(telemetry)
-            under = under + 1 if room.commit < MINIMUM.commit or room.ram < GIB else 0
-            if under >= 3 or monotonic() - start > 480:
+            under = under + 1 if room.ram < GIB else 0
+            if room.commit < COMMIT_EMERGENCY_RESERVE or under >= 3 or monotonic() - start > 480:
                 (folder / "pause.request").touch()
             if monotonic() - start > 515:
                 process.terminate()
@@ -385,6 +385,12 @@ def run(output, previous, publish, monitor, inline_resume=False):
             raise ValueError("Phase 4 manifest changed")
         if not manifest_path.exists():
             save(manifest_path, manifest)
+        runtime_safety = output / "runtime-safety.json"
+        safety = {"commit_start_reserve_bytes": COMMIT_START_RESERVE,
+                  "commit_emergency_reserve_bytes": COMMIT_EMERGENCY_RESERVE,
+                  "ram_start_reserve_bytes": MINIMUM.ram, "vram_start_reserve_bytes": MINIMUM.vram}
+        if not runtime_safety.exists() or any(load(runtime_safety).get(k) != v for k, v in safety.items()):
+            save(runtime_safety, {**safety, "effective_at": time(), "previous_commit_start_reserve_bytes": 4 * GIB})
         if monitor:
             pythonw = Path(sys.executable).with_name("pythonw.exe")
             subprocess.Popen([str(pythonw), "-m", "falling_blocks.evolution_monitor", "--output", str(output)],

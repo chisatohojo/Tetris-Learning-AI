@@ -115,6 +115,11 @@ def markdown(output, result, tests, elapsed):
         scope.append(f"調査時のページファイルは{management}（{volumes}）。コミット上限は "
                      f"{memory['commit_limit_bytes']/GIB:.2f} GiB。Windows設定は維持した。 "
                      "[Microsoftのページファイル解説](https://learn.microsoft.com/en-us/troubleshoot/windows-client/performance/how-to-determine-the-appropriate-page-file-size-for-64-bit-versions-of-windows)")
+    safety_file = output / "runtime-safety.json"
+    if safety_file.exists():
+        safety = load(safety_file)
+        scope.append(f"利用者承認後の運用では、起動後のコミット予備枠を {safety['commit_start_reserve_bytes']/GIB:.0f} GiB、"
+                     f"緊急保存の実測判定を {safety['commit_emergency_reserve_bytes']/GIB:.0f} GiB未満とした。RAMとVRAMの基準を維持した。")
     return "\n\n".join(scope) + "\n"
 
 

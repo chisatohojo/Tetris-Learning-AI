@@ -11,6 +11,8 @@ import psutil
 
 GIB = 2**30
 MIB = 2**20
+COMMIT_START_RESERVE = 2 * GIB
+COMMIT_EMERGENCY_RESERVE = 1 * GIB
 
 
 @contextmanager

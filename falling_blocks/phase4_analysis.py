@@ -229,11 +229,15 @@ def analyze(output):
                              r["placements"] == next(row["chosen"] for row in training
                                                      if (row["factor"], row["seed"]) == (factor, r["seed"])))
                 for factor in "ABCD"}
+    elapsed = {stage: load(output / f"{stage}.json")["elapsed_s"] for stage in ("training", "evaluation")}
+    independent = output / "independent-evaluation.json"
+    if independent.exists():
+        elapsed["evaluation"] += load(independent)["elapsed_s"]
     result = {"runs": len(training), "new_placements": 15_000_000, "total_placements": 20_000_000,
               "new_replays": sum(r["status"] == "verified" for r in replays) + len(growth),
               "reused_replays": sum(r["status"] == "reused" for r in replays), "disk_bytes": bytes_used,
               "validation_selected_lines": selected,
-              "stages_s": {stage: load(output / f"{stage}.json")["elapsed_s"] for stage in ("training", "evaluation")},
+              "stages_s": elapsed,
               "max_commit": max(row["committed"] for row in hardware), "min_commit_free": min(row["commit"] for row in hardware),
               "max_parallel": max(row["active"] for row in hardware if row["stage"] == "training")}
     save(folder / "done.json", result)

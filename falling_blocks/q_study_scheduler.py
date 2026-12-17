@@ -9,11 +9,12 @@ from time import monotonic, sleep, time
 import psutil
 
 from .phase21 import load, save
-from .q_memory import GIB, MIB, Headroom, allocation_failure, lower_cap, measure, run_lock
+from .q_memory import (COMMIT_EMERGENCY_RESERVE, COMMIT_START_RESERVE, GIB, MIB, Headroom, allocation_failure,
+                       lower_cap, measure, run_lock)
 
-MINIMUM = Headroom(int(2.5 * GIB), 4 * GIB, 1900 * MIB)
+MINIMUM = Headroom(int(2.5 * GIB), COMMIT_START_RESERVE, 1900 * MIB)
 INITIAL_PEAK = Headroom(int(0.7 * GIB), 2 * GIB, 400 * MIB)
-CRITICAL = Headroom(1 * GIB, 4 * GIB, 512 * MIB)
+CRITICAL = Headroom(GIB, COMMIT_EMERGENCY_RESERVE, 512 * MIB)
 ZERO = Headroom(0, 0, 0)
 
 
@@ -153,8 +154,10 @@ def run_queue(output, manifest, stage, jobs, directory, complete, *, module="fal
             on_update(state, telemetry, pending_peaks)
         critical_samples = critical_samples + 1 if not room.allows(CRITICAL, ZERO) else 0
         active_floor = 1 if protect_single else 2
-        if critical_samples >= 2 and len(active) >= active_floor and all(not a.get("pause") for a in active.values()):
-            key = max(active, key=lambda k: active[k]["started"])
+        urgent = room.commit < COMMIT_EMERGENCY_RESERVE
+        pausable = [key for key, entry in active.items() if not entry.get("pause")]
+        if pausable and (urgent or critical_samples >= 2 and len(active) >= active_floor and len(pausable) == len(active)):
+            key = max(pausable, key=lambda k: active[k]["started"])
             if len(active) == 1:
                 measured = room.peak_use_since(Headroom(**active[key]["before"]))
                 peak = peak.maximum(measured)
@@ -163,7 +166,8 @@ def run_queue(output, manifest, stage, jobs, directory, complete, *, module="fal
             (directory(lookup[key]) / "pause.request").touch()
             active[key]["pause"] = True
             state["cap"] = lower_cap(state["cap"], len(active))
-            record("checkpoint_pause_requested", job=key, cap=state["cap"])
+            record("checkpoint_pause_requested", job=key, cap=state["cap"],
+                   reason="commit_emergency" if urgent else "RAM_or_VRAM_pressure")
             persist()
         eligible = [key for key in pending if room.allows(MINIMUM, required(key, peak))]
         if eligible and not starting and len(active) < state["cap"]:
@@ -190,4 +194,4 @@ def run_queue(output, manifest, stage, jobs, directory, complete, *, module="fal
                 persist()
                 return state["wall_s"], pending
         persist()
-        sleep(8)
+        sleep(2 if protect_single and active and room.commit < COMMIT_START_RESERVE else 8)
