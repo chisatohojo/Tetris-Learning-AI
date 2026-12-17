@@ -34,8 +34,10 @@ def memory_ready(workers, wait=1800):
     start = monotonic()
     while True:
         used, limit = windows_commit()
-        if limit - used >= (4 + .12 * workers) * GIB and psutil.virtual_memory().available >= (1.5 + .10 * workers) * GIB:
-            return
+        available = psutil.virtual_memory().available
+        for candidate in range(workers, 0, -1):
+            if limit - used >= (4 + .12 * candidate) * GIB and available >= (1.5 + .10 * candidate) * GIB:
+                return candidate
         if monotonic() - start >= wait:
             raise MemoryError("Windows commit/RAM unavailable for the evaluation pool")
         sleep(8)
@@ -49,7 +51,7 @@ class Evaluators:
 
     def __enter__(self):
         if self.guard:
-            memory_ready(self.workers)
+            self.workers = memory_ready(self.workers)
         if self.backend == "cpu" and self.workers > 1:
             self.pool = ProcessPoolExecutor(self.workers, mp_context=get_context("spawn"))
         return self

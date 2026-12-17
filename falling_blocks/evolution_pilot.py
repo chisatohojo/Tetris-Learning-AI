@@ -70,7 +70,7 @@ def pilot(output, settings, protocol, neat_source):
             with Evaluators(workers) as pool:
                 pool(tasks[:min(2 * workers, 24)])
                 timing, results = measured(pool, tasks)
-                rows.append({"family": family, "backend": "cpu", "workers": workers, **timing,
+                rows.append({"family": family, "backend": "cpu", "workers": pool.workers, **timing,
                              "memory": resources(), "same_outcomes": reference is None or reference == results})
             if reference is None:
                 reference = results

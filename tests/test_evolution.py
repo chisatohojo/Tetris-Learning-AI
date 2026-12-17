@@ -7,6 +7,7 @@ import numpy as np
 import pytest
 
 from falling_blocks.baselines import choose_action
+from falling_blocks import evolution_training
 from falling_blocks.env import FallingBlocks, Settings
 from falling_blocks.evolution_evaluation import evaluate_run
 from falling_blocks.evolution_monitor import values
@@ -159,6 +160,16 @@ def test_dashboard_renders_whole_run_and_per_run_budget():
     progress, rows = values(state, hw, 1024)
     assert progress == 10
     assert "25.00%" in rows["現ラン・固定ピース"] and "4.00 GiB" in rows["Windowsコミット残量"]
+
+
+def test_windows_commit_guard_admits_only_workers_that_fit(monkeypatch):
+    fit = evolution_training.GIB
+    monkeypatch.setattr(evolution_training, "windows_commit", lambda: (9 * fit, int(13.39 * fit)))
+    monkeypatch.setattr(evolution_training.psutil, "virtual_memory", lambda: type("Memory", (), {"available": 6 * fit})())
+    assert evolution_training.memory_ready(12, wait=0) == 3
+    monkeypatch.setattr(evolution_training, "windows_commit", lambda: (9 * fit, 13 * fit))
+    with pytest.raises(MemoryError):
+        evolution_training.memory_ready(12, wait=0)
 
 
 def test_official_evaluation_reuses_matching_checkpoints_and_verifies_replays(tmp_path):
