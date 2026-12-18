@@ -7,7 +7,7 @@ from .phase57 import OUT, STAGES, NAMES, GIB, load
 from .evolution_monitor import resources, duration, directory_bytes
 
 
-def progress(state):
+def progress(state, stages=STAGES):
     bars = state.get("bars", {})
     rows = {}
     weight = sum(b["weight"] for b in bars.values())
@@ -23,20 +23,20 @@ def progress(state):
     overall = total/weight if weight else 0
     elapsed = state.get("ended", time()) - state.get("started", time())
     done = sum(b.get("complete",False) for b in bars.values())
-    rows["all"] = overall, done, len(STAGES)-done, overall*100/max(1,elapsed), elapsed, remaining
+    rows["all"] = overall, done, len(stages)-done, overall*100/max(1,elapsed), elapsed, remaining
     return rows
 
 
-def main():
+def main(output=OUT, stages=STAGES, names=NAMES, phase="5.7", units=None):
     kernel = ctypes.WinDLL("kernel32",use_last_error=True)
     kernel.CreateMutexW.restype = ctypes.c_void_p
-    handle = kernel.CreateMutexW(None, False, "Local\\FallingBlocksPhase57Monitor")
+    handle = kernel.CreateMutexW(None, False, f"Local\\FallingBlocksPhase{phase.replace('.', '')}Monitor")
     if not handle or ctypes.get_last_error() == 183:
         return
     import tkinter as tk
     from tkinter import ttk
     ui = tk.Tk()
-    ui.title("Phase 5.7   Afterstate")
+    ui.title(f"Phase {phase}   Afterstate")
     body = ttk.Frame(ui,padding=16)
     body.pack(fill="both",expand=True)
     head = ttk.Label(body,font=("Yu Gothic UI",14,"bold"))
@@ -44,8 +44,8 @@ def main():
     for j, name in enumerate(["工程","進捗","完了","残り","件/秒","経過","残り時間","終了見込"]):
         ttk.Label(body,text=name).grid(row=1,column=j,padx=6)
     widgets = {}
-    for i, key in enumerate(("all", *STAGES),2):
-        title = {"all":"総合（%/秒）",**NAMES}[key]
+    for i, key in enumerate(("all", *stages),2):
+        title = {"all":"総合（%/秒）",**names}[key]
         ttk.Label(body,text=title).grid(row=i,column=0,sticky="w")
         bar = ttk.Progressbar(body,length=165,maximum=100)
         bar.grid(row=i,column=1,padx=5,pady=7)
@@ -60,14 +60,14 @@ def main():
         nonlocal last, size
         ui.after(7000,refresh)
         try:
-            state = load(OUT/"status.json")
+            state = load(output/"status.json")
         except (OSError,ValueError):
-            head["text"] = "Phase 5.7   起動待ち"
+            head["text"] = f"Phase {phase}   起動待ち"
             return
-        data = progress(state)
-        head["text"] = f"Phase 5.7   {state.get('label','準備中')}     総合 {100*data['all'][0]:.3f}%"
+        data = progress(state, stages)
+        head["text"] = f"Phase {phase}   {state.get('label','準備中')}     総合 {100*data['all'][0]:.3f}%"
         prior = 0
-        for key in (*STAGES,"all"):
+        for key in (*stages,"all"):
             if key not in data:
                 continue
             ratio,n,rest,speed,elapsed,eta = data[key]
@@ -81,9 +81,9 @@ def main():
                 label["text"] = v
         h = resources()
         if time()-last > 60:
-            size = directory_bytes(OUT)
+            size = directory_bytes(output)
             last = time()
-        text = ["単位　学習は追加固定、検証・S/Lはゲーム、分岐はモデル、集計は%、総合は工程数"]
+        text = [units or "単位　学習は追加固定、検証・S/Lはゲーム、分岐はモデル、集計は%、総合は工程数"]
         for r in state.get("active",[]):
             text.append(f"AS-{r['factor']}   seed {r['seed']}   {r.get('point',0):,} 固定    "
                         f"平均 {r.get('mean_lines',0):.2f} 行 / {r.get('mean_pieces',0):.1f} 固定    "

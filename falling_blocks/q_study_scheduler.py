@@ -194,4 +194,5 @@ def run_queue(output, manifest, stage, jobs, directory, complete, *, module="fal
                 persist()
                 return state["wall_s"], pending
         persist()
-        sleep(2 if protect_single and active and room.commit < COMMIT_START_RESERVE else 8)
+        interval = settings.get("poll_seconds", 8)
+        sleep(min(2, interval) if protect_single and active and room.commit < COMMIT_START_RESERVE else interval)
