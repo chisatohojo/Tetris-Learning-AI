@@ -123,3 +123,28 @@ def test_efficiency_and_censoring():
     value = metrics(games,1000)
     assert value["lines_per_100"]==5.05 and value["lines_pooled"]==pytest.approx(200/1010)
     assert value["reach_1000"]==.5 and value["reach_2000"] is None and value["capped"]==.5
+
+
+def test_short_long_audit_at_boundary():
+    from falling_blocks.phase57_verify import check_panel, same_prefix
+    short = dict(seed=20000, pieces=1000, score=100, lines=10, capped=1, top_out=0)
+    check_panel([short], 20000, 1, 1000)
+    same_prefix([short], [short | dict(pieces=1001, capped=0, top_out=1)])
+    with pytest.raises(ValueError):
+        same_prefix([short], [short | dict(capped=0, top_out=1)])
+    with pytest.raises(ValueError):
+        check_panel([short | dict(pieces=999)], 20000, 1, 1000)
+
+
+def test_intervention_original_trace_and_horizon_audit():
+    from falling_blocks.phase57_verify import check_trace
+    from falling_blocks.phase57_branches import HORIZONS
+    results = [dict(horizon=h, pieces=min(h, 10), reach=int(h <= 10)) for h in HORIZONS]
+    sample = dict(index=1, A=dict(actions="02"*10, results=results),
+                  B=dict(actions="03"*10, results=results))
+    check_trace(sample, bytes([7, 2, 2]))
+    with pytest.raises(ValueError):
+        check_trace(sample, bytes([7, 2, 3]))
+    results[1]["reach"] = 0
+    with pytest.raises(ValueError):
+        check_trace(sample, bytes([7, 2, 2]))
