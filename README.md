@@ -2,6 +2,19 @@
 
 落ち物パズルで、AIが試行錯誤を通じて獲得する配置戦略を比較する研究プロジェクトです。Phase 0 でゲーム環境と記録を整備し、Phase 1 で5つのベースラインと共通評価ランナーを追加しました。
 
+## Phase 5.4・5.5　報酬設計と生存性能
+
+重複排除DQNで生存報酬4条件と盤面のポテンシャルによる整形4条件を比較しました。各条件5学習ルート、100万固定です。生存報酬＋1で平均生存は30.22から37.09固定に伸び、平均消去は0.981から0.746行に下がりました。[研究レポート](docs/phase54-55-report.md) と [実験プロトコル](docs/phase54-55-protocol.md) に、標準スコアでの評価、検証選択、条件付きの生存分析を掲載しています。
+
+実行には下記のセットアップとCUDA版PyTorch、`artifacts/phase23-26` の条件Cのモデル・復旧状態・評価、`artifacts/phase5` の比較用履歴が必要です。
+
+```powershell
+.\.venv\Scripts\python.exe -m pip install -r requirements-evaluation.txt
+.\.venv\Scripts\python.exe -m falling_blocks.phase54
+```
+
+監督処理は同じコマンドで再開できます。進捗は `phase54-monitor.bat` から確認できます。出力は `artifacts/phase54-55/` 配下です。比較CSV・PNGは `analysis/`、代表リプレイの索引は `analysis/replay-index.csv`、モデルと完全再開用チェックポイントは `runs/<条件>/seed-<学習ルート>/` に保存します。
+
 ## Phase 5　長時間学習と行動分析
 
 GA-A、NEAT-Cを各5学習ルートで500万固定まで継続し、通常DQNと重複排除DQNの保存済み結果と比較しました。[研究結果](docs/phase5-report.md) と [実験プロトコル](docs/phase5-protocol.md) に、18方式の比較、世代境界の復元方法、初回消去後の生存と盤面推移をまとめています。
