@@ -2,6 +2,26 @@
 
 落ち物パズルで、AIが試行錯誤を通じて獲得する配置戦略を比較する研究プロジェクトです。Phase 0 でゲーム環境と記録を整備し、Phase 1 で5つのベースラインと共通評価ランナーを追加しました。
 
+## Phase 5.7　長時間学習と消去見送りの比較
+
+AS-CとAS-Dの各5ルートを100万から500万固定まで継続しました。AS-DのL平均生存は1,003.72から1,857.00固定へ伸びました。検証で抽出した4,000状態の分岐実験では、AIが消去を見送った局面で最初の1手だけ即時消去に替えると、100固定以内の平均得点と100固定到達率が両条件・両時点で改善しました。[研究レポート](docs/phase57-report.md) と [事前規定・再現方法](docs/phase57-protocol.md) を参照してください。
+
+再現には下記のPython環境・CUDA版PyTorch、Phase 5.6の完全状態、検証・正式パネル、比較資料と、Phase 5.6が参照する既存成果物が必要です。大容量データはリポジトリに含めていません。
+
+```powershell
+.\.venv\Scripts\python.exe -m falling_blocks.phase57
+.\.venv\Scripts\python.exe -m falling_blocks.phase57_verify
+.\.venv\Scripts\python.exe -m pytest -q
+```
+
+1行目は通常起動・再開を兼ね、完了した処理はスキップします。2行目は完了後の読み取り専用照合です。表示だけを開くには `phase57-monitor.bat` を使います。`phase57-resume.bat` は今回のページファイル変更前のローカル記録があるPC向けで、反映と保存点の確認後に監督処理を起動します。
+
+`artifacts/phase57/analysis/` に統計CSV、グラフ、`replay-index.csv` を保存します。分岐ペアは同じ接頭辞の `-A.jsonl` と `-B.jsonl` です。下記は分岐手の候補を確認する例です。Aは見送り、Bは即時消去です。
+
+```powershell
+.\.venv\Scripts\python.exe -m falling_blocks.phase56_evaluation artifacts/phase57/runs/D/seed-454643389/evaluation/replays/D-454643389-5000000-win-B.jsonl 122
+```
+
 ## Phase 5.6　Afterstateと継続消去
 
 公開情報から全合法代表配置の消去後盤面を求め、共通MLPで各候補の将来価値を評価しました。公開ピース情報付き・標準報酬のAS-Cは100万固定時点で、S平均279.42行・727.85固定、L平均442.11行・1,144.46固定でした。Sでは42.9%が1,000固定で打ち切られています。[研究結果](docs/phase56-report.md) と [学習・評価プロトコル](docs/phase56-protocol.md) に対応比較と限界をまとめています。
