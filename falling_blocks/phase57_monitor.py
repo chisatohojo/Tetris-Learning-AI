@@ -1,0 +1,106 @@
+"""Read-only, single-instance Phase 5.7 dashboard."""
+import ctypes
+from datetime import datetime, timedelta
+from time import time
+
+from .phase57 import OUT, STAGES, NAMES, GIB, load
+from .evolution_monitor import resources, duration, directory_bytes
+
+
+def progress(state):
+    bars = state.get("bars", {})
+    rows = {}
+    weight = sum(b["weight"] for b in bars.values())
+    total = remaining = 0
+    for stage, bar in bars.items():
+        n, size, seconds = bar["count"], bar["total"], bar["elapsed"]
+        ratio = min(n/size, 1 if bar.get("complete") else .99999)
+        speed = n/seconds if seconds else 0
+        eta = (size-n)/speed if speed and not bar.get("complete") else bar["weight"]*(1-ratio)
+        rows[stage] = ratio, n, size-n, speed, seconds, eta
+        total += ratio*bar["weight"]
+        remaining += eta
+    overall = total/weight if weight else 0
+    elapsed = state.get("ended", time()) - state.get("started", time())
+    done = sum(b.get("complete",False) for b in bars.values())
+    rows["all"] = overall, done, len(STAGES)-done, overall*100/max(1,elapsed), elapsed, remaining
+    return rows
+
+
+def main():
+    kernel = ctypes.WinDLL("kernel32",use_last_error=True)
+    kernel.CreateMutexW.restype = ctypes.c_void_p
+    handle = kernel.CreateMutexW(None, False, "Local\\FallingBlocksPhase57Monitor")
+    if not handle or ctypes.get_last_error() == 183:
+        return
+    import tkinter as tk
+    from tkinter import ttk
+    ui = tk.Tk()
+    ui.title("Phase 5.7   Afterstate")
+    body = ttk.Frame(ui,padding=16)
+    body.pack(fill="both",expand=True)
+    head = ttk.Label(body,font=("Yu Gothic UI",14,"bold"))
+    head.grid(row=0,column=0,columnspan=8,sticky="w",pady=8)
+    for j, name in enumerate(["工程","進捗","完了","残り","件/秒","経過","残り時間","終了見込"]):
+        ttk.Label(body,text=name).grid(row=1,column=j,padx=6)
+    widgets = {}
+    for i, key in enumerate(("all", *STAGES),2):
+        title = {"all":"総合（%/秒）",**NAMES}[key]
+        ttk.Label(body,text=title).grid(row=i,column=0,sticky="w")
+        bar = ttk.Progressbar(body,length=165,maximum=100)
+        bar.grid(row=i,column=1,padx=5,pady=7)
+        labels = [ttk.Label(body) for _ in range(6)]
+        for j, label in enumerate(labels,2):
+            label.grid(row=i,column=j,sticky="e",padx=8)
+        widgets[key] = bar,labels
+    detail = ttk.Label(body,justify="left",wraplength=930,font=("Yu Gothic UI",10))
+    detail.grid(row=10,column=0,columnspan=8,pady=14,sticky="w")
+    last = size = 0
+    def refresh():
+        nonlocal last, size
+        ui.after(7000,refresh)
+        try:
+            state = load(OUT/"status.json")
+        except (OSError,ValueError):
+            head["text"] = "Phase 5.7   起動待ち"
+            return
+        data = progress(state)
+        head["text"] = f"Phase 5.7   {state.get('label','準備中')}     総合 {100*data['all'][0]:.3f}%"
+        prior = 0
+        for key in (*STAGES,"all"):
+            if key not in data:
+                continue
+            ratio,n,rest,speed,elapsed,eta = data[key]
+            bar,labels = widgets[key]
+            bar["value"] = 100*ratio
+            end = datetime.now()+timedelta(seconds=eta+(0 if key=="all" else prior))
+            prior += eta
+            values = [f"{n:,}",f"{rest:,}",f"{speed:.5g}",duration(elapsed),duration(eta),
+                      end.strftime("%m/%d %H:%M") if rest and eta else "—"]
+            for label,v in zip(labels,values):
+                label["text"] = v
+        h = resources()
+        if time()-last > 60:
+            size = directory_bytes(OUT)
+            last = time()
+        text = ["単位　学習は追加固定、検証・S/Lはゲーム、分岐はモデル、集計は%、総合は工程数"]
+        for r in state.get("active",[]):
+            text.append(f"AS-{r['factor']}   seed {r['seed']}   {r.get('point',0):,} 固定    "
+                        f"平均 {r.get('mean_lines',0):.2f} 行 / {r.get('mean_pieces',0):.1f} 固定    "
+                        f"最高 {r.get('best_lines',0)} 行 / {r.get('best_pieces',0)} 固定")
+        text.append(f"CPU {h['cpu_pct']}%    GPU {h.get('gpu_pct')}%   {h.get('temperature')}℃    "
+                    f"RAM {h['ram_used']/GIB:.1f} GiB   VRAM {h.get('vram_used')} MiB    "
+                    f"コミット残 {h['commit_free']/GIB:.2f} GiB    保存 {size/GIB:.2f} GiB")
+        wait = state.get("waiting")
+        if wait:
+            missing = max(0,wait["commit_required_bytes"]-h["commit_free"])/GIB
+            text.append(f"{wait['waiting_reason']}   {wait['resume_condition']}   不足 {missing:.2f} GiB")
+        if state.get("error"):
+            text.append(state["error"])
+        detail["text"] = "\n\n".join(text)
+    refresh()
+    ui.mainloop()
+
+
+if __name__ == "__main__":
+    main()

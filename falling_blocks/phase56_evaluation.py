@@ -181,7 +181,14 @@ def explain(path, step):
     c = options(obs, np.asarray(state["info"]["action_mask"]))
     r, v, future, q = policy.score(c)
     action = rows[step]["action"]
-    if policy.net is not None and best(c.actions, q) != action:
+    event = rows[0]["experiment"].get("intervention", {})
+    forced = event.get("branch") == "B" and event.get("step") == step
+    if forced:
+        immediate = np.flatnonzero(r == r.max())
+        expected = c.actions[immediate[future[immediate].argmax()]]
+        if expected != action:
+            raise ValueError("Forced action mismatch")
+    elif policy.net is not None and best(c.actions, q) != action:
         raise ValueError("Reconstructed action mismatch")
     ranking = []
     for rank, i in enumerate(np.lexsort((c.actions, -q)), 1):
@@ -190,7 +197,7 @@ def explain(path, step):
                             terminal=bool(c.terminal[i]), score=int(c.score[i]), reward=float(r[i]),
                             prediction=float(v[i]), discounted_future=float(future[i]), q=float(q[i]),
                             auxiliary=c.aux[int(c.actions[i] >= 40)].tolist()))
-    return dict(step=step, observation=state["observation"], action=action, ranking=ranking)
+    return dict(step=step, observation=state["observation"], action=action, forced=forced, ranking=ranking)
 
 
 if __name__ == "__main__":

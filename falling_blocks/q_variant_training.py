@@ -47,6 +47,21 @@ def extend_replay(state, old, new):
     count = min(old["workers"], before["capacity"], before["log_interval"],
                 point % before["log_interval"] or before["log_interval"])
     tail = (np.arange(-count, 0) + replay["cursor"]) % before["capacity"]
+    if "afterstate" in before:
+        from .after_learning import DeltaReplay
+        from .afterstate import AfterLane, WIDTH
+        if (count != old["workers"] or len(state["lanes"]) != count
+                or replay["cursor"] != point % before["capacity"]
+                or storage.shape != (min(point, before["capacity"]), DeltaReplay.WIDTH)
+                or replay["count"] != len(storage)
+                or int(storage[:, -1].sum()) != int(storage[tail, -1].sum())):
+            raise ValueError("Unexpected afterstate ring at extension boundary")
+        for lane, row in zip(state["lanes"], storage[tail]):
+            if not isinstance(lane, AfterLane) or not torch.equal(
+                    torch.from_numpy(lane.observation), torch.from_numpy(lane.packed[:222])):
+                raise ValueError("Incomplete afterstate lane")
+            if not row[-2] and not torch.equal(row[:WIDTH], torch.from_numpy(lane.packed)):
+                raise ValueError("Live lane differs from replay successor")
     if not torch.equal(storage[tail, -1].bool(), ~storage[tail, -2].bool()):
         raise ValueError("Original budget truncation markers do not match live successors")
     storage[tail, -1] = 0
@@ -244,6 +259,9 @@ def train(config, output, workers, inference, seed_range, *, source=None, device
             lanes, counters = restore(state, learner, metadata, extend=True)
             counters["start_placements"] = counters["placements"]
             counters["inherited_elapsed_s"] = counters["elapsed_s"]
+            if "reward_experiment" in config:
+                counters["journal_start"] = counters["placements"]
+                counters["diagnostic_start"] = counters["diagnostic_batches"]
         else:
             lanes = [lane_type(seed, seed_range, config.get("deduplicate", False)) for seed in lanes_seed]
             counters = {"placements": 0, "first_clear": None, "rewarded": 0, "elapsed_s": 0.,

@@ -50,8 +50,10 @@ class Journal:
         self.gamma = config["conditions"]["DQN-C"][1]
         self.previous = counters.setdefault("potentials", [0.] * workers)
         self.counters = counters
-        self.transitions = resume_file(stack, folder / "rewards.bin", counters["placements"] * RECORD.itemsize)
-        size = counters.setdefault("diagnostic_batches", 0) * 3 * config["batch_size"] * 4
+        length = counters["placements"] - counters.get("journal_start", 0)
+        self.transitions = resume_file(stack, folder / "rewards.bin", length * RECORD.itemsize)
+        batches = counters.setdefault("diagnostic_batches", 0) - counters.get("diagnostic_start", 0)
+        size = batches * 3 * config["batch_size"] * 4
         self.diagnostics = resume_file(stack, folder / "diagnostics.bin", size)
 
     def append(self, stats, delta, terminal, truncated):
