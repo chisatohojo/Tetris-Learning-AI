@@ -128,6 +128,9 @@ def stage_file(folder, stage):
 
 
 class Status:
+    names = NAMES
+    phase = "4.1"
+
     def __init__(self, output, jobs, budget):
         self.output, self.jobs, self.budget = output, jobs, budget
         marker = output / "status.json"
@@ -161,14 +164,15 @@ class Status:
                 rate = sum(r["pieces_per_s"] for r in records) / len(records)
                 episodes = tail(folder / "episodes.jsonl", 64)
                 scores = [r["score"] for r in episodes]
-                train.append((factor, seed, step, rate, record["updates"], scores, [r["lines"] for r in episodes]))
+                train.append((factor, seed, step, rate, record["updates"], scores, [r["lines"] for r in episodes],
+                              [r["pieces"] for r in episodes]))
             else:
                 point = folder / "progress.json"
                 step = load(point)["placements"] if point.exists() else 0
                 rate = rates[factor]
             pieces += step
             estimate += (self.budget - step) / max(rate, 1)
-        model = " / ".join(NAMES[t[0]] for t in train) or "起動待ち"
+        model = " / ".join(self.names[t[0]] for t in train) or "起動待ち"
         snap = {"method": model, "placements": pieces, "remaining_s": estimate / max(1, len(train)),
                 "workers": len(state["active"]), "updates": sum(t[4] for t in train), "error": None}
         if pending and not state["active"]:
@@ -180,7 +184,11 @@ class Status:
             snap.update(seed=" / ".join(str(t[1]) for t in train), run_pieces=train[0][2], pieces_per_s=sum(t[3] for t in train),
                         max_score=max(scores, default=0), mean_score=round(sum(scores) / max(1, len(scores)), 2),
                         max_lines=max(lines, default=0))
-        self.write("4.1", TRAINING, **snap)
+            if self.phase != "4.1":
+                lengths = [value for t in train for value in t[7]]
+                snap.update(mean_lines=round(sum(lines) / max(1, len(lines)), 3),
+                            mean_pieces=round(sum(lengths) / max(1, len(lengths)), 2))
+        self.write(self.phase, TRAINING, **snap)
 
     @staticmethod
     def waiting(fields, telemetry, job, reserve):
@@ -199,7 +207,7 @@ class Status:
         fields["waiting_reason"] = " / ".join(reasons) or "起動処理待ち"
 
 
-def pilot_sample(output, manifest, factor, device):
+def pilot_sample(output, manifest, factor, device, module="falling_blocks.phase4"):
     folder = benchmark_location(output, factor, device)
     folder.mkdir(parents=True, exist_ok=True)
     result_file = folder / "measurement.json"
@@ -215,7 +223,7 @@ def pilot_sample(output, manifest, factor, device):
     if not before.allows(MINIMUM, ZERO):
         return {"factor": factor, "device": device, "success": False, "reason": "initial resource guard"}
     (folder / "pause.request").unlink(missing_ok=True)
-    args = [sys.executable, "-u", "-m", "falling_blocks.phase4", "worker", "--output", str(output), "--job", "pilot",
+    args = [sys.executable, "-u", "-m", module, "worker", "--output", str(output), "--job", "pilot",
             "--factor", factor, "--seed", str(manifest["roots"][0]), "--device", device]
     worst = before
     samples = [start_metrics]

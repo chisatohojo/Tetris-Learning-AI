@@ -92,12 +92,13 @@ def td_target(rewards, terminated, next_mask, target_q, gamma, online_q=None, *,
 class Replay:
     WIDTH = 2 * INPUTS + ACTIONS + 4
 
-    def __init__(self, capacity, device):
+    def __init__(self, capacity, device, *, float_rewards=False):
         self.capacity = capacity
         self.device = device
         self.count = self.cursor = self.nonzero = 0
         self.reward_occupied = np.zeros(capacity, dtype=bool)
         self.storage = torch.empty((capacity, self.WIDTH), dtype=torch.uint8, device=device)
+        self.training_rewards = torch.empty(capacity, dtype=torch.float32, device=device) if float_rewards else None
 
     def append(self, **batch):
         size = len(batch["action"])
@@ -113,6 +114,14 @@ class Replay:
             "board", "next_board", "mask", "action", "reward", "terminated", "truncated",
         ))).astype(np.uint8, copy=False)
         transfer = torch.from_numpy(packed)
+        totals = None
+        if self.training_rewards is not None:
+            values = np.asarray(batch.get("training_reward", batch["reward"]), dtype=np.float32)
+            if values.shape != (size,) or not np.isfinite(values).all():
+                raise ValueError("Invalid float replay reward")
+            totals = torch.from_numpy(values)
+        elif "training_reward" in batch:
+            raise ValueError("Training rewards require a float replay")
         first = min(self.capacity - self.cursor, size)
         for begin, end, source in ((self.cursor, self.cursor + first, slice(0, first)),
                                    (0, size - first, slice(first, size))):
@@ -123,6 +132,8 @@ class Replay:
             self.nonzero += int(new.sum()) - int(previous.sum())
             previous[:] = new
             self.storage[begin:end].copy_(transfer[source], non_blocking=True)
+            if totals is not None:
+                self.training_rewards[begin:end].copy_(totals[source], non_blocking=True)
         self.cursor = (self.cursor + size) % self.capacity
         self.count = min(self.count + size, self.capacity)
 
@@ -137,7 +148,8 @@ class Replay:
         return {
             "board": rows[:, :INPUTS], "next_board": rows[:, INPUTS:2 * INPUTS],
             "mask": rows[:, 2 * INPUTS:-4].bool(), "action": rows[:, -4],
-            "reward": rows[:, -3], "terminated": rows[:, -2].bool(), "truncated": rows[:, -1].bool(),
+            "reward": rows[:, -3] if self.training_rewards is None else self.training_rewards[indices],
+            "terminated": rows[:, -2].bool(), "truncated": rows[:, -1].bool(),
         }
 
     def snapshot(self):
@@ -145,12 +157,18 @@ class Replay:
             "cursor": self.cursor, "count": self.count, "nonzero": self.nonzero,
             "reward_occupied": self.reward_occupied.copy(),
             "storage": self.storage[:self.count].to("cpu", copy=True),
+            **({"training_rewards": self.training_rewards[:self.count].to("cpu", copy=True)}
+               if self.training_rewards is not None else {}),
         }
 
     def restore(self, state):
         self.count, self.cursor, self.nonzero = state["count"], state["cursor"], state["nonzero"]
         self.reward_occupied = state["reward_occupied"].copy()
         self.storage[:self.count].copy_(state["storage"])
+        if self.training_rewards is not None:
+            self.training_rewards[:self.count].copy_(state.get("training_rewards", state["storage"][:, -3]))
+        elif "training_rewards" in state:
+            raise ValueError("Refusing to drop float replay rewards")
 
 
 class Learner:
@@ -167,7 +185,9 @@ class Learner:
                                           fused=device.type == "cuda", capturable=device.type == "cuda")
         self.actor = self.online if inference == device.type else network_for(config)
         self.actor_dirty = True
-        self.replay = Replay(config["capacity"], device)
+        audit = "reward_experiment" in config
+        self.replay = Replay(config["capacity"], device, float_rewards=audit)
+        self.diagnostic = torch.empty((3, config["batch_size"]), device=device) if audit else None
         self.exploration = np.random.default_rng(seeds[1])
         self.sampler = np.random.default_rng(seeds[2])
         self.updates = 0
@@ -218,6 +238,11 @@ class Learner:
                                target_q, self.gamma, online_q, validate=False)
         scores = self.online(batch["board"])
         predicted = scores.gather(1, batch["action"].long()[:, None]).squeeze(1)
+        if self.diagnostic is not None:
+            # A fixed device address is updated on every CUDA graph replay.
+            self.diagnostic[0].copy_(predicted.detach())
+            self.diagnostic[1].copy_(target - predicted.detach())
+            self.diagnostic[2].copy_(batch["terminated"])
         loss = nn.functional.smooth_l1_loss(predicted, target)
         self.optimizer.zero_grad(set_to_none=True)
         loss.backward()

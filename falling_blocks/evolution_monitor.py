@@ -87,6 +87,8 @@ def values(state, hardware, bytes_used):
     if "updates" in state:
         del rows["現在世代"]
         rows["最適化更新回数"] = f"{state['updates']:,}"
+    if "mean_lines" in state:
+        rows["平均消去行 / 生存固定数"] = f"{state['mean_lines']} / {state['mean_pieces']}"
     if state.get("phase") == "5.3":
         rows["終了予定（現工程）"] = rows.pop("終了予定（学習）")
     if state.get("waiting_reason"):

@@ -49,8 +49,8 @@ def summarize(rows):
     return result
 
 
-def inspect_panel(key, split):
-    path = OUT / "panels" / key
+def inspect_panel(key, split, *, output=OUT, all_steps=False):
+    path = output / "panels" / key
     data = load(path / f"{split}.json")
     rows = data["rows"]
     count = PROTOCOL["conditions"][split]["episodes"]
@@ -71,14 +71,16 @@ def inspect_panel(key, split):
                    lock_mode_share=float(np.bincount(boards[:, 0]).max()/n),
                    column_mode_share=float(np.bincount(boards[:, 1]).max()/n),
                    **dict(zip(FEATURES, feats.mean(axis=0).tolist())))
-        for idx in [*range(min(n, 60)), *(k-1 for k in (100, 200, 500, 1000, 2000, 5000, 10000) if k <= n)]:
+        indices = range(n) if all_steps else [*range(min(n, 60)), *(k-1 for k in
+                  (100, 200, 500, 1000, 2000, 5000, 10000) if k <= n)]
+        for idx in indices:
             states["placement", idx+1].append(feats[idx])
         if row["top_out"]:
             for idx in range(max(0, n-10), n):
                 states["terminal", idx-n+1].append(feats[idx])
         if row["first"]:
             first = row["first"] - 1
-            for idx in range(max(0, first-10), min(n, first+11)):
+            for idx in range(max(0, first-10), n if all_steps else min(n, first+11)):
                 states["first", idx-first].append(feats[idx])
             if first > 0:
                 # Paired contrast has the same episodes on both sides.

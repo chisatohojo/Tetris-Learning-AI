@@ -106,7 +106,7 @@ def persist(learner, collector, state, metadata, output, milestones, retain_hist
         stale.unlink()
 
 
-def learn_batch(learner, state, count, observations, masks, collector, config, episodes):
+def learn_batch(learner, state, count, observations, masks, collector, config, episodes, journal=None):
     placements = state["placements"]
     actions = learner.actions(observations[:count], masks[:count], placements)
     after, after_mask, reward, terminal, live, masks_live, stats, events = zip(*collector.step(actions.tolist()))
@@ -115,6 +115,8 @@ def learn_batch(learner, state, count, observations, masks, collector, config, e
     truncation = (~terminal) if placements + count == config["pieces"] else np.zeros(count, bool)
     window = state["window_stats"]
     stats_array = np.asarray(stats)
+    if journal is not None:
+        training_reward = journal.append(stats_array, reward, terminal, truncation)
     for i in np.flatnonzero(terminal):
         score, lines, pieces = map(int, stats_array[i, -3:])
         episodes.write(json.dumps({"placements": placements + int(i) + 1, "score": score,
@@ -143,7 +145,8 @@ def learn_batch(learner, state, count, observations, masks, collector, config, e
         segment = slice(begin, end)
         learner.replay.append(board=observations[segment], next_board=after[segment],
                               mask=after_mask[segment], action=actions[segment], reward=reward[segment],
-                              terminated=terminal[segment], truncated=truncation[segment])
+                              terminated=terminal[segment], truncated=truncation[segment],
+                              **({"training_reward": training_reward[segment]} if journal is not None else {}))
         begin = end
         if update and tick > config["learning_starts"]:
             if isinstance(learner, PriorityLearner):
@@ -249,6 +252,10 @@ def train(config, output, workers, inference, seed_range, *, source=None, device
         collector = stack.enter_context(Collector(lanes, use_processes=collector_processes))
         log = stack.enter_context((output / "training.jsonl").open("a", encoding="utf-8"))
         episodes = stack.enter_context((output / "episodes.jsonl").open("a", encoding="utf-8"))
+        journal = None
+        if "reward_experiment" in config:
+            from .q_rewards import Journal
+            journal = Journal(stack, output, counters, config, workers)
         observations, masks = map(np.stack, zip(*(lane.state() for lane in lanes)))
         initial_time = counters["elapsed_s"]
         started = previous = perf_counter()
@@ -262,7 +269,7 @@ def train(config, output, workers, inference, seed_range, *, source=None, device
             boundary = min(goal, (placements // interval + 1) * interval,
                            min(p for p in milestones | {goal} if p > placements))
             count = min(workers, boundary - placements)
-            learn_batch(learner, counters, count, observations, masks, collector, config, episodes)
+            learn_batch(learner, counters, count, observations, masks, collector, config, episodes, journal)
             placements = counters["placements"]
             if placements != boundary:
                 continue
@@ -285,6 +292,8 @@ def train(config, output, workers, inference, seed_range, *, source=None, device
             log.write(json.dumps(record, allow_nan=False) + "\n")
             log.flush()
             episodes.flush()
+            if journal is not None:
+                journal.flush(learner, updates - counters["last_logged_updates"])
             counters["last_logged_updates"] = updates
             counters["window_stats"] = [0] * 20
             stop = pause.exists()
