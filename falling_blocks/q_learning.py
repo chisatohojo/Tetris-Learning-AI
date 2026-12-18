@@ -122,13 +122,17 @@ class Replay:
             totals = torch.from_numpy(values)
         elif "training_reward" in batch:
             raise ValueError("Training rewards require a float replay")
+        self._insert(transfer, batch["reward"], totals)
+
+    def _insert(self, transfer, reward, totals=None):
+        size = len(transfer)
         first = min(self.capacity - self.cursor, size)
         for begin, end, source in ((self.cursor, self.cursor + first, slice(0, first)),
                                    (0, size - first, slice(first, size))):
             if begin == end:
                 continue
             previous = self.reward_occupied[begin:end]
-            new = np.asarray(batch["reward"])[source] != 0
+            new = np.asarray(reward)[source] != 0
             self.nonzero += int(new.sum()) - int(previous.sum())
             previous[:] = new
             self.storage[begin:end].copy_(transfer[source], non_blocking=True)
@@ -172,21 +176,24 @@ class Replay:
 
 
 class Learner:
+    network = staticmethod(network_for)
+    replay_class = Replay
+
     def __init__(self, config, algorithm, gamma, device, inference, seeds):
         self.config, self.algorithm, self.gamma, self.device = config, algorithm, gamma, device
         torch.manual_seed(seeds[0])
-        self.online = network_for(config).to(device)
-        self.target = network_for(config).to(device)
+        self.online = self.network(config).to(device)
+        self.target = self.network(config).to(device)
         if device.type == "cuda" and isinstance(self.online, SpatialQNetwork):
             self.online.to(memory_format=torch.channels_last)
             self.target.to(memory_format=torch.channels_last)
         self.target.load_state_dict(self.online.state_dict())
         self.optimizer = torch.optim.Adam(self.online.parameters(), lr=config["learning_rate"],
                                           fused=device.type == "cuda", capturable=device.type == "cuda")
-        self.actor = self.online if inference == device.type else network_for(config)
+        self.actor = self.online if inference == device.type else self.network(config)
         self.actor_dirty = True
         audit = "reward_experiment" in config
-        self.replay = Replay(config["capacity"], device, float_rewards=audit)
+        self.replay = self.replay_class(config["capacity"], device, float_rewards=audit)
         self.diagnostic = torch.empty((3, config["batch_size"]), device=device) if audit else None
         self.exploration = np.random.default_rng(seeds[1])
         self.sampler = np.random.default_rng(seeds[2])

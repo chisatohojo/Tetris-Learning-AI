@@ -115,6 +115,9 @@ def learn_batch(learner, state, count, observations, masks, collector, config, e
     truncation = (~terminal) if placements + count == config["pieces"] else np.zeros(count, bool)
     window = state["window_stats"]
     stats_array = np.asarray(stats)
+    if "afterstate" in config:
+        learner.generation_s += stats_array[:, -1].sum()
+        stats_array = stats_array[:, :-1].astype(int)
     if journal is not None:
         training_reward = journal.append(stats_array, reward, terminal, truncation)
     for i in np.flatnonzero(terminal):
@@ -193,6 +196,8 @@ def training_metadata(config, workers, inference, seed_range, device):
     metadata = {"config": config, "condition": "DQN-C", "workers": workers, "inference": inference,
                 "seed_range": list(seed_range), "environment": versions(), "torch": str(torch.__version__),
                 "device": str(device)}
+    if "afterstate" in config:
+        metadata["condition"] = "AS-" + config["afterstate"]
     if "model" in config:
         metadata["model"] = config["model"]
         if device.type == "cuda" and config["model"]["architecture"] == "cnn":
@@ -224,6 +229,11 @@ def train(config, output, workers, inference, seed_range, *, source=None, device
         state = load_recovery(output / "recovery")
         network, exploration, sampling, lanes_seed = seeds_for(config, "DQN-C", workers)
         cls = PriorityLearner if "per" in config else Learner
+        lane_type = ResearchLane
+        if "afterstate" in config:
+            from .after_learning import ValueLearner
+            from .afterstate import AfterLane
+            cls, lane_type = ValueLearner, AfterLane
         learner = cls(config, "DQN", config["conditions"]["DQN-C"][1], device, inference,
                       (network, exploration, sampling))
         fresh = state is None
@@ -235,7 +245,7 @@ def train(config, output, workers, inference, seed_range, *, source=None, device
             counters["start_placements"] = counters["placements"]
             counters["inherited_elapsed_s"] = counters["elapsed_s"]
         else:
-            lanes = [ResearchLane(seed, seed_range, config.get("deduplicate", False)) for seed in lanes_seed]
+            lanes = [lane_type(seed, seed_range, config.get("deduplicate", False)) for seed in lanes_seed]
             counters = {"placements": 0, "first_clear": None, "rewarded": 0, "elapsed_s": 0.,
                         "last_logged_updates": 0, "window_stats": [0] * 20}
         del state

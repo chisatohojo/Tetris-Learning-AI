@@ -12,6 +12,12 @@ def representative_mask(observation, mask):
     if not len(legal):
         return np.zeros_like(mask, dtype=bool)
     candidates = simulate(observation, legal)
+    return representatives(observation, mask, candidates)
+
+
+def representatives(observation, mask, candidates):
+    """Reuse an ascending, already simulated set of legal placements."""
+    legal = candidates.actions
     full = candidates.full
     clearing = full.any(axis=1)
     ordinary = ~clearing
