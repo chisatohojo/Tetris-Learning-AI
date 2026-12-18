@@ -119,12 +119,22 @@ def supervise(manifest, status):
         raise ValueError("Reward protocol changed")
     save(frozen, manifest)
     selection = pilot(manifest, status)
-    if shutil.disk_usage(OUTPUT).free < selection["estimated_bytes"] + 5*GIB:
+    evaluate_jobs = [(k, s) for k in RECIPES for s in manifest["roots"]]
+    run_stages(manifest, status, selection, evaluate_jobs, MODULE)
+    status.write("5.4–5.5", "集計・照合")
+    from .phase54_analysis import analyze
+    analyze(manifest)
+    status.write("5.4–5.5", "完了", ended=time(), remaining_s=0)
+
+
+def run_stages(manifest, status, selection, evaluate_jobs, module):
+    output = status.output
+    if shutil.disk_usage(output).free < selection["estimated_bytes"] + 5*GIB:
         raise OSError("Insufficient storage")
     for stage in ("training", "evaluation"):
         training = stage == "training"
-        jobs = status.jobs if training else [(k, s) for k in RECIPES for s in manifest["roots"]]
-        rates = dict.fromkeys(FACTORS, selection["rate"])
+        jobs = status.jobs if training else evaluate_jobs
+        rates = dict.fromkeys((f for f, _ in jobs), selection["rate"])
         peak = Headroom(**selection["peak"]) if training else Headroom(GIB, int(1.7*GIB), 0)
 
         def update(state, telemetry, pending):
@@ -136,22 +146,18 @@ def supervise(manifest, status):
                     key, reserve = next(iter(pending.items()))
                     status.waiting(fields, telemetry, key, reserve)
                 done = sum(complete(job) for job in jobs)
-                status.write("5.4–5.5", "検証・S/L評価", method=f"{done}/{len(jobs)}  " + " ".join(state["active"]),
+                status.write(status.phase, "検証・S/L評価", method=f"{done}/{len(jobs)}  " + " ".join(state["active"]),
                              remaining_s=state["wall_s"]*(len(jobs)-done)/done if done else None, **fields)
 
         def complete(job):
-            return stage_file(location(OUTPUT, *job), stage).exists()
+            return stage_file(location(output, *job), stage).exists()
 
-        elapsed, failed = run_queue(OUTPUT, manifest, stage, jobs, lambda job: location(OUTPUT, *job),
-                                    complete, module=MODULE, initial_peak=peak, on_update=update, protect_single=True,
-                                    factor_peaks=dict.fromkeys(RECIPES, peak), profile=selection["profile"])
-        save(OUTPUT / f"{stage}.json", dict(elapsed_s=elapsed, failed=failed))
+        elapsed, failed = run_queue(output, manifest, stage, jobs, lambda job: location(output, *job),
+                                    complete, module=module, initial_peak=peak, on_update=update, protect_single=True,
+                                    factor_peaks=dict.fromkeys(rates, peak), profile=selection["profile"])
+        save(output / f"{stage}.json", dict(elapsed_s=elapsed, failed=failed))
         if failed:
             raise RuntimeError(f"{stage} incomplete: {failed}")
-    status.write("5.4–5.5", "集計・照合")
-    from .phase54_analysis import analyze
-    analyze(manifest)
-    status.write("5.4–5.5", "完了", ended=time(), remaining_s=0)
 
 
 def main():

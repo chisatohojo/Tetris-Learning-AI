@@ -188,6 +188,8 @@ class Status:
                 lengths = [value for t in train for value in t[7]]
                 snap.update(mean_lines=round(sum(lines) / max(1, len(lines)), 3),
                             mean_pieces=round(sum(lengths) / max(1, len(lengths)), 2))
+                if self.phase == "5.6" and lines:
+                    snap.update(current_lines=lines[-1], current_pieces=lengths[-1])
         self.write(self.phase, TRAINING, **snap)
 
     @staticmethod
