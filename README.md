@@ -2,6 +2,23 @@
 
 落ち物パズルで、AIが試行錯誤を通じて獲得する配置戦略を比較する研究プロジェクトです。Phase 0 でゲーム環境と記録を整備し、Phase 1 で5つのベースラインと共通評価ランナーを追加しました。
 
+## Phase 5.6　Afterstateと継続消去
+
+公開情報から全合法代表配置の消去後盤面を求め、共通MLPで各候補の将来価値を評価しました。公開ピース情報付き・標準報酬のAS-Cは100万固定時点で、S平均279.42行・727.85固定、L平均442.11行・1,144.46固定でした。Sでは42.9%が1,000固定で打ち切られています。[研究結果](docs/phase56-report.md) と [学習・評価プロトコル](docs/phase56-protocol.md) に対応比較と限界をまとめています。
+
+Phase 5.4の実行環境と既存成果物に加え、`artifacts/phase5/analysis/by-root.csv` と `artifacts/phase54-55/analysis/by-root.csv` を参照します。通常起動と再開は同じコマンドです。監督処理はパイロット、学習、検証選択、S/L、集計を順に実行し、完了済みの実験は再実行しません。読み取り専用の進捗表示は `phase56-monitor.bat` で開けます。
+
+```powershell
+.\.venv\Scripts\python.exe -m falling_blocks.phase56
+.\.venv\Scripts\python.exe -m pytest -q
+```
+
+出力先は `artifacts/phase56/` です。`analysis/replay-index.csv` の相対パスを使い、例えばAS-Cの代表プレイの12手目を次のように再構成できます。出力JSONの `ranking` に消去前後の盤面、即時報酬、予測値、割引後の寄与、合計、順位、選択フラグが入ります。
+
+```powershell
+.\.venv\Scripts\python.exe -m falling_blocks.phase56_evaluation artifacts/phase56/runs/C/seed-726215/evaluation/replays/C-726215-1000000-S-common.jsonl 12
+```
+
 ## Phase 5.4・5.5　報酬設計と生存性能
 
 重複排除DQNで生存報酬4条件と盤面のポテンシャルによる整形4条件を比較しました。各条件5学習ルート、100万固定です。生存報酬＋1で平均生存は30.22から37.09固定に伸び、平均消去は0.981から0.746行に下がりました。[研究レポート](docs/phase54-55-report.md) と [実験プロトコル](docs/phase54-55-protocol.md) に、標準スコアでの評価、検証選択、条件付きの生存分析を掲載しています。
