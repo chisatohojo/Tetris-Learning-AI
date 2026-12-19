@@ -165,6 +165,7 @@ def learn_batch(learner, state, count, observations, masks, collector, config, e
                               mask=after_mask[segment], action=actions[segment], reward=reward[segment],
                               terminated=terminal[segment], truncated=truncation[segment],
                               **({"lane_offset": begin} if config.get("after_td") in ("B", "C", "D") else {}),
+                              **({"cuts": learner.cuts[segment]} if "cut" in config else {}),
                               **({"training_reward": training_reward[segment]} if journal is not None else {}))
         begin = end
         if update and tick > config["learning_starts"]:
@@ -255,6 +256,9 @@ def train(config, output, workers, inference, seed_range, *, source=None, device
                 if source is not None or workers != config["td_lanes"] or config["pieces"] % workers:
                     raise ValueError("TD runs require aligned independent lanes and no extension")
                 cls = TDLearner
+                if "cut" in config:
+                    from .after_cut import CutLearner
+                    cls = CutLearner
         learner = cls(config, "DQN", config["conditions"]["DQN-C"][1], device, inference,
                       (network, exploration, sampling))
         fresh = state is None
@@ -290,6 +294,10 @@ def train(config, output, workers, inference, seed_range, *, source=None, device
         if "reward_experiment" in config:
             from .q_rewards import Journal
             journal = Journal(stack, output, counters, config, workers)
+            if "cut" in config:
+                learner.open_journal(stack, output, counters["placements"])
+                if counters["placements"]:
+                    learner.cut_rng.bit_generator.state = counters["cut_rng"]
         observations, masks = map(np.stack, zip(*(lane.state() for lane in lanes)))
         initial_time = counters["elapsed_s"]
         started = previous = perf_counter()
@@ -328,6 +336,9 @@ def train(config, output, workers, inference, seed_range, *, source=None, device
             episodes.flush()
             if journal is not None:
                 journal.flush(learner, updates - counters["last_logged_updates"])
+                if "cut" in config:
+                    learner.flush_journal()
+                    counters["cut_rng"] = learner.cut_rng.bit_generator.state
             counters["last_logged_updates"] = updates
             counters["window_stats"] = [0] * 20
             stop = pause.exists()

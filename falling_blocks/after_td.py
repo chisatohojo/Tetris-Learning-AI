@@ -22,7 +22,7 @@ class HistoryReplay(DeltaReplay):
         self.lengths = {kind: [0]*n for kind in ("full", "terminal", "truncated")}
 
     def append(self, *, board, next_board, mask, action, reward, terminated, truncated,
-               training_reward, lane_offset):
+               training_reward, lane_offset, cuts=None):
         if (np.any(~terminated & ~mask.any(1)) or np.any(terminated & truncated)
                 or not np.array_equal(training_reward, reward+1)):
             raise ValueError("Requires valid AS-D transitions")
@@ -32,17 +32,21 @@ class HistoryReplay(DeltaReplay):
             aux = board[j, 222:HEADER].reshape(2,25)[int(a>=40)]
             # The selected auxiliary input predates the newly revealed tail.
             queue.append((next_board[j].copy(), aux.copy(), int(a), int(reward[j]),
-                          bool(terminated[j]), bool(truncated[j])))
+                          bool(terminated[j]), bool(truncated[j]), bool(cuts[j]) if cuts is not None else False))
             kind = "terminal" if terminated[j] else "truncated" if truncated[j] else "full"
             while queue and (len(queue)==self.n or kind!="full"):
+                # A cut changes only the bootstrap point. Admission to the
+                # uniform ring still waits for the entire original window.
                 k = len(queue)-1
-                head, extra, *metadata = queue[0]
+                if cuts is not None:
+                    k = next((i-1 for i in range(1,len(queue)) if queue[i][6]),k)
+                head, extra, *metadata = queue[0][:6]
                 row = np.zeros(self.WIDTH, dtype=np.uint8)
-                row[:WIDTH] = queue[-1][0]
+                row[:WIDTH] = queue[k][0]
                 row[WIDTH:WIDTH+200] = head[:200]
                 row[WIDTH+200:REWARDS] = extra
-                row[REWARDS:REWARDS+k] = [step[3]+1 for step in queue[1:]]
-                row[-6:] = (k, terminated[j], *metadata)
+                row[REWARDS:REWARDS+k] = [step[3]+1 for step in queue[1:k+1]]
+                row[-6:] = (k, queue[k][4], *metadata)
                 rows.append(row)
                 self.lengths[kind][k] += 1
                 queue.pop(0)

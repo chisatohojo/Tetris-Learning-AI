@@ -111,6 +111,8 @@ class ValueLearner(Learner):
             if result.max() == 255:
                 raise FloatingPointError("Invalid greedy value")
             selected[predict] = result
+        if "cut" in self.config:
+            self.observe_decisions(placements, observations, selected, explore)
         self.inference_s += perf_counter() - start
         self.decisions += len(masks)
         self.candidates += int(masks.sum())
