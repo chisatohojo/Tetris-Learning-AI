@@ -2,6 +2,27 @@
 
 落ち物パズルで、AIが試行錯誤を通じて獲得する配置戦略を比較する研究プロジェクトです。Phase 0 でゲーム環境と記録を整備し、Phase 1 で5つのベースラインと共通評価ランナーを追加しました。
 
+## Phase 5.8　消去見送りの監査と推論時の介入
+
+Phase 5.7のAS-C/Dの重みを固定し、推論時の7方策を比較しました。検証で選んだ共通閾値20を使うと、AS-D・500万固定の正式L平均生存は1,857.00から2,938.04固定に伸びました。[研究レポート](docs/phase58-report.md)と[事前規定](docs/phase58-protocol.md)に選択手順と得点効率の変化をまとめました。旧レポートのAS-D・500万固定に関する即時消去側の予測Vを880.67、500固定までの実績Vを900.50に訂正しています。
+
+Phase 5.7のモデル、検証行動、反実仮想記録、正式パネル、集計CSVとPhase 4のCPU版PyTorch環境が必要です。既存データのあるWindows環境で次のコマンドを実行します。
+
+```powershell
+.\.venv\Scripts\python.exe -m falling_blocks.phase58
+.\.venv\Scripts\python.exe -m falling_blocks.phase58_verify
+.\.venv\Scripts\python.exe -m pytest -q
+```
+
+1行目は起動と再開を兼ねます。監督処理が進捗GUIを開きます。表示だけを開く場合は `phase58-monitor.bat` を使います。保存先は `artifacts/phase58/` です。`audit-summary.json` に旧結果の照合、`choice.json` に選択根拠、`analysis/` にCSV・図・代表リプレイを保存します。生成データはGit管理外です。
+
+2行目は完了後の集計と再生の読み取り専用照合です。`analysis/replay-index.csv` と `analysis/primary-replay-index.csv` の各行の `step` は分岐手の1始まりの番号です。同名のJSONに候補一覧を保存しています。任意の手を再構成する例を示します。
+
+```powershell
+$clip = Import-Csv artifacts/phase58/analysis/replay-index.csv | Select-Object -First 1
+.\.venv\Scripts\python.exe -m falling_blocks.phase58_clips "artifacts/phase58/analysis/$($clip.file)" $clip.step
+```
+
 ## Phase 5.7　長時間学習と消去見送りの比較
 
 AS-CとAS-Dの各5ルートを100万から500万固定まで継続しました。AS-DのL平均生存は1,003.72から1,857.00固定へ伸びました。検証で抽出した4,000状態の分岐実験では、AIが消去を見送った局面で最初の1手だけ即時消去に替えると、100固定以内の平均得点と100固定到達率が両条件・両時点で改善しました。[研究レポート](docs/phase57-report.md) と [事前規定・再現方法](docs/phase57-protocol.md) を参照してください。
