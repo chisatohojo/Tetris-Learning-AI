@@ -164,6 +164,7 @@ def learn_batch(learner, state, count, observations, masks, collector, config, e
         learner.replay.append(board=observations[segment], next_board=after[segment],
                               mask=after_mask[segment], action=actions[segment], reward=reward[segment],
                               terminated=terminal[segment], truncated=truncation[segment],
+                              **({"lane_offset": begin} if config.get("after_td") in ("B", "C", "D") else {}),
                               **({"training_reward": training_reward[segment]} if journal is not None else {}))
         begin = end
         if update and tick > config["learning_starts"]:
@@ -249,6 +250,11 @@ def train(config, output, workers, inference, seed_range, *, source=None, device
             from .after_learning import ValueLearner
             from .afterstate import AfterLane
             cls, lane_type = ValueLearner, AfterLane
+            if "after_td" in config:
+                from .after_td import TDLearner
+                if source is not None or workers != config["td_lanes"] or config["pieces"] % workers:
+                    raise ValueError("TD runs require aligned independent lanes and no extension")
+                cls = TDLearner
         learner = cls(config, "DQN", config["conditions"]["DQN-C"][1], device, inference,
                       (network, exploration, sampling))
         fresh = state is None
@@ -346,6 +352,8 @@ def train(config, output, workers, inference, seed_range, *, source=None, device
             "metadata": metadata,
         }
         if placements == config["pieces"]:
+            if hasattr(learner.replay, "audit"):
+                result["flush"] = learner.replay.audit(placements)
             result["events"] = export_events(counters["events"], output)
             atomic_json(done, result)
         return result

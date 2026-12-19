@@ -66,7 +66,7 @@ def worker(stage, job):
 
 
 def stage_run(name,jobs,width,status,*,output=OUT,module=MODULE,locate_job=directory,
-              labels=NAMES,widths=WIDTHS):
+              labels=NAMES,widths=WIDTHS,reserve=None):
     pilot = name.startswith("pilot")
     stage = "pilot" if pilot else name
     bar = status["bars"][stage]
@@ -91,6 +91,8 @@ def stage_run(name,jobs,width,status,*,output=OUT,module=MODULE,locate_job=direc
                 count += bar["total"]//len(jobs)
             elif path.exists():
                 info = load(path)
+                if "count" not in info:
+                    info = dict(count=info["placements"],point=info["placements"])
                 count += info["count"]
                 if f"{j[0]}-{j[1]}" in state["active"]:
                     current.append(dict(factor=j[0][0],seed=j[1],**info))
@@ -106,7 +108,7 @@ def stage_run(name,jobs,width,status,*,output=OUT,module=MODULE,locate_job=direc
 
     if not all(map(done,jobs)):
         _,failed = run_queue(output,{"settings":{"scheduler":cfg}},name,jobs,locate,done,module=module,
-                             initial_peak=peak,protect_single=True,on_update=update)
+                             initial_peak=reserve or peak,protect_single=True,on_update=update)
         if failed:
             raise RuntimeError(f"{name} failed: {failed}")
     elapsed = prior+load(output/f"scheduler-{name}.json")["wall_s"]

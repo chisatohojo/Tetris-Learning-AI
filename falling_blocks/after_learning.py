@@ -127,13 +127,16 @@ class ValueLearner(Learner):
             return torch.cat([one(b) for b in batch.split(chunk)])
         return one(batch)
 
-    def _optimize(self, batch):
-        with torch.no_grad():
-            target = self.targets(batch)
+    def selected_input(self, batch):
         x = batch[:, :200]
         if self.decoder.extended:
             x = torch.cat((x, batch[:, WIDTH:WIDTH+25]), 1)
-        predicted = self.online(x)
+        return x
+
+    def _optimize(self, batch):
+        with torch.no_grad():
+            target = self.targets(batch)
+        predicted = self.online(self.selected_input(batch))
         self.diagnostic[0].copy_(predicted.detach())
         self.diagnostic[1].copy_(target - predicted.detach())
         self.diagnostic[2].copy_(batch[:, -2])
