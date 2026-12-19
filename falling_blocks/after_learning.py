@@ -6,7 +6,7 @@ import torch
 from torch import nn
 
 from .afterstate import HEADER, LIMIT, ROWS, SCORES, WIDTH
-from .q_learning import Replay, Learner
+from .q_learning import Replay, Learner, network_inputs
 from .q_rewards import recipe
 
 
@@ -19,9 +19,42 @@ class ValueNet(nn.Sequential):
         inputs = 225 if config["afterstate"] in ("C", "D") else 200
         super().__init__(nn.Linear(inputs, 512), nn.ReLU(), nn.Linear(512, 256), nn.ReLU(),
                          nn.Linear(256, 128), nn.ReLU(), nn.Linear(128, 1))
+        self.board = config.get("model",{}).get("board","raw")
 
     def forward(self, x):
-        return super().forward(x.float() / 8).squeeze(-1)
+        return super().forward(network_inputs(x,self.board)).squeeze(-1)
+
+
+class SpatialValue(nn.Module):
+    """Convolve the locked cells only, preserving any leading candidate axes."""
+
+    def __init__(self, spec):
+        super().__init__()
+        self.board = spec["board"]
+        self.spatial = nn.Sequential(nn.Conv2d(1,16,3,padding=1), nn.ReLU(),
+                                     nn.Conv2d(16,16,3,padding=1), nn.ReLU(),
+                                     nn.Conv2d(16,8,3,padding=1), nn.ReLU())
+        self.head = nn.Sequential(nn.Linear(1625,170), nn.ReLU(), nn.Linear(170,1))
+        self.channels_last = spec.get("channels_last",True)
+        if self.channels_last:
+            self.to(memory_format=torch.channels_last)
+
+    def forward(self, x):
+        prepared = network_inputs(x,self.board).reshape(-1,225)
+        board = prepared[:,:200].reshape(-1,1,20,10)
+        if self.channels_last:
+            board = board.contiguous(memory_format=torch.channels_last)
+        spatial = self.spatial(board).flatten(1)
+        return self.head(torch.cat((spatial,prepared[:,200:]),1)).reshape(x.shape[:-1])
+
+
+def value_network(config):
+    spec = config.get("model",{"architecture":"mlp","board":"raw"})
+    if spec["architecture"]=="mlp":
+        return ValueNet(config)
+    if spec["architecture"]=="cnn" and config["afterstate"]=="D":
+        return SpatialValue(spec)
+    raise ValueError("Unsupported Afterstate model")
 
 
 class DeltaReplay(Replay):
@@ -80,7 +113,7 @@ class Decoder:
 
 
 class ValueLearner(Learner):
-    network = ValueNet
+    network = staticmethod(value_network)
     replay_class = DeltaReplay
 
     def __init__(self, *args):

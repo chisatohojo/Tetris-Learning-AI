@@ -10,7 +10,7 @@ from .phase56 import OUTPUT, location, load, save
 import numpy as np
 import torch
 
-from .after_learning import ValueNet, reward_spec
+from .after_learning import value_network, reward_spec
 from .afterstate import options, best
 from .atomic import replace as publish
 from .evaluation import jobs_for, run_episode
@@ -38,7 +38,7 @@ class Policy:
             factor = config["afterstate"]
             self.extended = factor in ("C", "D")
             self.alpha = reward_spec(factor)["alpha"]
-            self.net = ValueNet(config).eval()
+            self.net = value_network(config).eval()
             self.net.load_state_dict(model["online"])
 
     @torch.inference_mode()

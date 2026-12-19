@@ -75,7 +75,8 @@ def main(output=OUT, stages=STAGES, names=NAMES, phase="5.7", units=None):
             bar["value"] = 100*ratio
             end = datetime.now()+timedelta(seconds=eta+(0 if key=="all" else prior))
             prior += eta
-            values = [f"{n:,}",f"{rest:,}",f"{speed:.5g}",duration(elapsed),duration(eta),
+            prefix = f"{ratio:.1%}   " if state.get("estimate") else ""
+            values = [prefix+f"{n:,}",f"{rest:,}",f"{speed:.5g}",duration(elapsed),duration(eta),
                       end.strftime("%m/%d %H:%M") if rest and eta else "—"]
             for label,v in zip(labels,values):
                 label["text"] = v
@@ -84,6 +85,9 @@ def main(output=OUT, stages=STAGES, names=NAMES, phase="5.7", units=None):
             size = directory_bytes(output)
             last = time()
         text = [units or "単位　学習は追加固定、検証・S/Lはゲーム、分岐はモデル、集計は%、総合は工程数"]
+        if phase=="5.12" and (e:=state.get("estimate")):
+            text.append(f"開始前見積　{duration(e['seconds'])}　保存 {e['estimated_GiB']} GiB　"
+                        f"追加 RAM {e['ram_GiB']:.1f} GiB　VRAM {e['vram_GiB']:.1f} GiB")
         for r in state.get("active",[]):
             text.append(f"AS-{r['factor']}   seed {r['seed']}   {r.get('point',0):,} 固定    "
                         f"平均 {r.get('mean_lines',0):.2f} 行 / {r.get('mean_pieces',0):.1f} 固定    "

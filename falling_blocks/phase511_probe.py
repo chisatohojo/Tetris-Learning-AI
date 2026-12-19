@@ -49,7 +49,8 @@ def point_sample(net,seed,reference,visited):
     return item
 
 
-def probe(path,key):
+def probe(path,key,study=study):
+    directory,configuration = study.directory,study.configuration
     reference = load(directory("validation",("A",726215))/f"{M}.json")
     count = 0
     for p in configuration(key)["checkpoints"]:
