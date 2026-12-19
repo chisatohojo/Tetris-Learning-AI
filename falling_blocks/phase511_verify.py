@@ -22,7 +22,7 @@ def verify():
     summaries = lookup("diagnostic-summary","method point metric")
     for key,rows in groups(diagnostics,["method","point"]).items():
         for k in rows[0]:
-            if k in ("method","point"):
+            if k in ("method","root","point"):
                 continue
             data = [float(r[k]) for r in rows if r[k]]
             stat = summaries[(*key,k)]

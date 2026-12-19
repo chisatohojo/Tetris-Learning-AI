@@ -63,9 +63,18 @@ def render():
         ([m,str(p),number(float(diag[m,str(p*10000),"age_mean"]["mean"])/1000)]+
         [d(m,p,k) for k in ("target_mean","target_sd","target_p10","target_p90","td_mae","replay_q_mean",
          "gradient","loss")] for p in (10,50,100) for m in METHODS))
-    t["drift"] = table("方式 終点万 当時greedyとの不一致 当時行動との不一致 収集Q 早期終端可能率 実効1段の収集率",
+    t["drift"] = table("方式 終点万 当時greedyとの不一致 当時行動との不一致 収集Q 切断前の終端短縮率 実効1段の収集率",
         ([m,str(p)]+[d(m,p,k,f) for k,f in [("drift","p"),("action_drift","p"),("online_q_mean","n"),
         ("terminal_short","p"),("collected_1","p")]] for p in (10,50,100) for m in "FG"))
+    def length(p):
+        def get(m,k):
+            return float(diag[m,str(p*10000),k]["mean"])
+        f,g = (get(m,"effective") for m in "FG")
+        return [str(p),f"{f:.4f}",f"{g:.4f}",f"{f-g:+.4f}",
+                number(get("G","contaminated"),"p"),
+                *(str(round(get(m,"random_n")*5)) for m in "FG")]
+    t["length"] = table("終点万 F平均段数 G平均段数 F−G G教師混入率 F探索照合数 G探索照合数",
+                        map(length,range(10,101,10)))
     probe = lookup("probe-summary","method point scope metric")
     val = lookup("validation-summary","method placements metric")
     def common(m,p):

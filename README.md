@@ -2,6 +2,21 @@
 
 落ち物パズルで、AIが試行錯誤を通じて獲得する配置戦略を比較する研究プロジェクトです。Phase 0 でゲーム環境と記録を整備し、Phase 1 で5つのベースラインと共通評価ランナーを追加しました。
 
+## Phase 5.11　探索混入と実効TD長
+
+探索手の直前で切る F と、探索とは独立に同じ確率で切る G を比較しました。実効段数は各期間で近く、最終モデルの単独生存は全5ルートで A（1-step）、B（3-step）、G、F の順でした。[研究レポート](docs/phase511-report.md)と[事前プロトコル](docs/phase511-protocol.md)に、同じ盤面・行動での割引収益と Q の変化、旧記録で確認できない項目を記載しています。
+
+Phase 5.10 の実行環境と A/B の学習・検証・正式評価・分岐データを使います。出力先は `artifacts/phase511/` です。実行または再開には先頭のコマンドを使用します。GUI は自動起動し、2行目は再表示用です。
+
+```powershell
+.\.venv\Scripts\python.exe -m falling_blocks.phase511
+.\.venv\Scripts\python.exe -m falling_blocks.phase511 monitor
+.\.venv\Scripts\python.exe -m falling_blocks.phase511_verify
+.\.venv\Scripts\python.exe -m pytest -q
+```
+
+統計CSV、比較グラフとリプレイ索引は `artifacts/phase511/analysis/` に保存します。新規実行後の実測時間と公開表の出力は `python -m falling_blocks.phase511_report --export` で行えます。照合は掲載した実験記録に対して行うため、再実行で計時値などが異なる場合も差分として検出します。
+
 ## Phase 5.10　Afterstate の教師値と消去判断
 
 100万固定での単独性能は、既存の AS-D 1-step が3・5・10-step と Double を上回りました。[研究レポート](docs/phase510-report.md)に共通盤面と自方式の訪問盤面での比較を、[事前プロトコル](docs/phase510-protocol.md)に教師値と選択規則を掲載しています。
