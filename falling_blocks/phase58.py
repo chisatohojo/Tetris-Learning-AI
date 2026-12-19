@@ -65,7 +65,8 @@ def worker(stage, job):
         save(paths(path,stage)[0],result if result.get("paused") else {"complete":True})
 
 
-def stage_run(name,jobs,width,status):
+def stage_run(name,jobs,width,status,*,output=OUT,module=MODULE,locate_job=directory,
+              labels=NAMES,widths=WIDTHS):
     pilot = name.startswith("pilot")
     stage = "pilot" if pilot else name
     bar = status["bars"][stage]
@@ -74,13 +75,13 @@ def stage_run(name,jobs,width,status):
     peak = Headroom(450*2**20,650*2**20,0) if stage!="analysis" else Headroom(2*GIB,3*GIB,0)
 
     def locate(job):
-        return directory(name,job)
+        return locate_job(name,job)
 
     def done(job):
         return (locate(job)/"done.json").exists()
 
-    offset = WIDTHS.index(width) if pilot else 0
-    prior = sum(load(OUT/f"scheduler-pilot{k}.json")["wall_s"] for k in WIDTHS[:offset])
+    offset = widths.index(width) if pilot else 0
+    prior = sum(load(output/f"scheduler-pilot{k}.json")["wall_s"] for k in widths[:offset])
     def update(state,telemetry,pending):
         current = []
         count = 0
@@ -96,24 +97,24 @@ def stage_run(name,jobs,width,status):
         if pilot:
             count = offset
         bar.update(count=count,elapsed=prior+state["wall_s"])
-        status.update(stage=stage,label=NAMES[stage]+(f" ×{width}" if pilot else ""),
+        status.update(stage=stage,label=labels[stage]+(f" ×{width}" if pilot else ""),
                       active=current[:4],waiting={},telemetry=telemetry)
         if pending and not state["active"]:
             key,reserve = next(iter(pending.items()))
             Status.waiting(status["waiting"],telemetry,key,reserve)
-        save(OUT/"status.json",status)
+        save(output/"status.json",status)
 
     if not all(map(done,jobs)):
-        _,failed = run_queue(OUT,{"settings":{"scheduler":cfg}},name,jobs,locate,done,module=MODULE,
+        _,failed = run_queue(output,{"settings":{"scheduler":cfg}},name,jobs,locate,done,module=module,
                              initial_peak=peak,protect_single=True,on_update=update)
         if failed:
             raise RuntimeError(f"{name} failed: {failed}")
-    elapsed = prior+load(OUT/f"scheduler-{name}.json")["wall_s"]
-    complete = not pilot or width==WIDTHS[-1]
+    elapsed = prior+load(output/f"scheduler-{name}.json")["wall_s"]
+    complete = not pilot or width==widths[-1]
     bar.update(count=offset+1 if pilot else bar["total"],elapsed=elapsed,complete=complete)
     if complete:
         bar["weight"] = elapsed
-    save(OUT/"status.json",status)
+    save(output/"status.json",status)
 
 
 def pilot(status):

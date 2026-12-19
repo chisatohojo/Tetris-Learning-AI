@@ -54,7 +54,7 @@ def main(output=OUT, stages=STAGES, names=NAMES, phase="5.7", units=None):
             label.grid(row=i,column=j,sticky="e",padx=8)
         widgets[key] = bar,labels
     detail = ttk.Label(body,justify="left",wraplength=930,font=("Yu Gothic UI",10))
-    detail.grid(row=10,column=0,columnspan=8,pady=14,sticky="w")
+    detail.grid(row=max(10,len(stages)+3),column=0,columnspan=8,pady=14,sticky="w")
     last = size = 0
     def refresh():
         nonlocal last, size
