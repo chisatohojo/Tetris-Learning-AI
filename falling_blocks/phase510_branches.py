@@ -1,7 +1,8 @@
 """Matched public positions and on-policy skips are separate estimands."""
 import numpy as np
 
-from .phase510 import directory, load, save, M
+from . import phase510
+from .phase510 import load, save, M
 from .phase510_play import model
 from .phase57 import folder
 from .phase57_branches import extract, reset, forks, fingerprint, rollout, HORIZONS
@@ -24,10 +25,10 @@ def game_for(key,seed):
     return load(folder("validation",("D",key[1]))/f"{M}-{seed}.json")
 
 
-def branch(key,scope,index):
+def branch(key,scope,index,study=phase510):
     if key[0]=="A":
         return source(key[1],index)
-    return load(directory("branches",key)/f"{scope}-{index}.json")
+    return load(study.directory("branches",key)/f"{scope}-{index}.json")
 
 
 def pair(net,item,game,reference=None):
@@ -59,14 +60,14 @@ def pair(net,item,game,reference=None):
     return result
 
 
-def intervene(path,key):
+def intervene(path,key,study=phase510):
     shared = load(folder("branches",("D",key[1]))/f"{M}.json")
-    games = {r["short"]["seed"]:r for r in load(directory("validation",key)/f"{M}.json")}
+    games = {r["short"]["seed"]:r for r in load(study.directory("validation",key)/f"{M}.json")}
     if len(shared)!=200 or sorted(games)!=list(range(10000,10100)):
         raise ValueError("Expected validation panel and audited reference")
     own = shared if key[0]=="A" else extract(games)
     save(path/"samples.json",dict(own=own,common=shared))
-    net = model(key,M)
+    net = model(key,M,study)
     count = 0
     for scope,items in (("own",own),("common",shared)):
         for index,item in enumerate(items):
@@ -76,7 +77,7 @@ def intervene(path,key):
                 game = game_for(key,item["seed"]) if common else games[item["seed"]]
                 ref = source(key[1],index) if common else None
                 save(file,pair(net,item,game,ref))
-            row = branch(key,scope,index)
+            row = branch(key,scope,index,study)
             if row["digest"]!=item["digest"]:
                 raise ValueError("Unexpected branch")
             count += 1

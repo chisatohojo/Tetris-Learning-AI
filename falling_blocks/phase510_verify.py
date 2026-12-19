@@ -2,12 +2,14 @@
 import sys
 from statistics import mean, median, stdev
 
-from .phase510 import CPU, OUT, load
+from . import phase510
+from .phase510 import CPU, load
 from .phase58_audit import close
 from .phase510_report import read, check_report, DEST
 
 
-def verify():
+def verify(study=phase510,methods="ABCDE",reader=read,check=check_report,dest=DEST):
+    read = reader
     sys.path.insert(0,str(CPU))
     from .phase57_analysis import groups
     from .phase510_clips import explain
@@ -15,7 +17,7 @@ def verify():
     data = groups(read("episodes"),["method","root","point","policy","split"])
     keys = ["method","role","policy","split"]
     roots = read("roots")
-    if len(roots)!=5*5*3*2*2:
+    if len(roots)!=len(methods)*5*3*2*2:
         raise ValueError("Unexpected role coverage")
     for row in roots:
         m,s,p,t,split = (row[k] for k in ("method","root","point","policy","split"))
@@ -34,7 +36,7 @@ def verify():
         if r["metric"]!="pieces":
             continue
         k = tuple(r[f] for f in keys)
-        control = ("A",*k[1:]) if r["base"]=="A" else (*k[:2],"P0",k[3])
+        control = (*k[:2],"P0",k[3]) if r["base"]=="P0" else (r["base"],*k[1:])
         reference = {p["root"]:float(p["pieces"]) for p in by[control]}
         differences = [float(p["pieces"])-reference[p["root"]] for p in by[k]]
         close(mean(differences),r["mean"],"survival contrast")
@@ -65,19 +67,19 @@ def verify():
         k = (r["scope"],r["method"],r["horizon"]),r["risk"],r["metric"]
         if k in estimates:
             close(estimates[k],r["mean"],"clustered branch result")
-    for root in load(OUT/"manifest.json")["roots"]:
+    for root in load(study.OUT/"manifest.json")["roots"]:
         for i in range(200):
-            a = branch(("A",root),"common",i)
-            for m in "BCDE":
-                b = branch((m,root),"common",i)
+            a = branch(("A",root),"common",i,study)
+            for m in methods[1:]:
+                b = branch((m,root),"common",i,study)
                 if a["digest"]!=b["digest"] or any(a[k]["actions"][:2]!=b[k]["actions"][:2] for k in "AB"):
                     raise ValueError("Different common action pair")
     clips = read("replays/index")
     for r in clips:
-        f = DEST/"replays"/r["file"]
-        if explain(f,int(r["step"]))!=load(f.with_suffix(".json")):
+        f = dest/"replays"/r["file"]
+        if explain(f,int(r["step"]),study)!=load(f.with_suffix(".json")):
             raise ValueError("Changed replay decision")
-    return dict(panels=len(data),clips=len(clips),tables=check_report())
+    return dict(panels=len(data),clips=len(clips),tables=check())
 
 
 if __name__=="__main__":

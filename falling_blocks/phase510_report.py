@@ -18,9 +18,9 @@ def read(name):
     return csv_rows(DEST/f"{name}.csv")
 
 
-def operations():
-    status = load(OUT/"complete.json")
-    pilot = load(OUT/"estimate.json")
+def operations(output=OUT):
+    status = load(output/"complete.json")
+    pilot = load(output/"estimate.json")
     yield "事前予測（分、計測後）",pilot["seconds"]/60
     yield "監督開始から完了（分）",(status["ended"]-status["started"])/60
     for k,bar in status["bars"].items():
@@ -30,12 +30,12 @@ def operations():
     for trial in pilot["trials"]:
         mode = "並列" if trial["parallel"] else "直列"
         yield trial["method"]+" "+trial["device"]+mode+"（固定/秒）",trial["rate"]
-    with (OUT/"scheduler.jsonl").open(encoding="utf8") as f:
+    with (output/"scheduler.jsonl").open(encoding="utf8") as f:
         data = [r for r in map(json.loads,f) if r["event"]=="memory"]
     for k in ("ram","commit","vram"):
         yield k+"最小空き（GiB）",min(r[k] for r in data)/GIB
-    yield "保存量（GiB）",directory_bytes(OUT)/GIB
-    yield "再生照合（件）",len(read("replays/index"))
+    yield "保存量（GiB）",directory_bytes(output)/GIB
+    yield "再生照合（件）",len(csv_rows(output/"analysis/replays/index.csv"))
 
 
 def render():

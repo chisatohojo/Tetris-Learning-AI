@@ -6,13 +6,14 @@ import torch
 
 from .after_td import REWARDS, STEPS
 from .experiment import write_csv
-from .phase510 import M, configuration, directory, load
+from . import phase510
+from .phase510 import M, load
 from .phase5_analysis import grouped
 from .q_rewards import RECORD
 from .q_variant_training import load_recovery
 
 
-def check_ring(rewards,data,n,lanes):
+def check_ring(rewards,data,n,lanes,cuts=None):
     idx = np.arange(len(rewards))
     stopped = rewards["terminal"] | rewards["truncated"]
     ends = np.where(stopped,idx,len(idx)).reshape(-1,lanes)
@@ -24,6 +25,11 @@ def check_ring(rewards,data,n,lanes):
     original = np.argsort(ready,kind="stable")[-len(data):]
     original = np.roll(original,len(rewards)%len(data))
     last = ready[original]
+    if cuts is not None:
+        for offset in range(1,n):
+            eligible = np.flatnonzero(original+offset*lanes<=last)
+            hit = eligible[cuts[original[eligible]+offset*lanes]]
+            last[hit] = original[hit]+(offset-1)*lanes
     k = (last-original)//lanes
     for i,key in enumerate(("delta","terminal","truncated"),-3):
         np.testing.assert_array_equal(data[:,i],rewards[key][original])
@@ -38,10 +44,10 @@ def check_ring(rewards,data,n,lanes):
     return int((ready[:10000]<10000).sum()),int((rewards["truncated"][ready]).sum())
 
 
-def audit(key):
-    path = directory("training",key)
+def audit(key,study=phase510):
+    path = study.directory("training",key)
     done = load(path/"done.json")
-    config = configuration(key)
+    config = study.configuration(key)
     state = load_recovery(path/"recovery")
     replay = state["replay"]
     if (state["updates"]!=247500 or state["counters"]["placements"]!=M or replay["cursor"]!=0
@@ -49,7 +55,7 @@ def audit(key):
             or sorted(int(f.stem) for f in (path/"models").glob("*.pt"))!=config["checkpoints"]
             or key[0]!="A" and len(list((path/"recovery").glob("*.pt")))!=3):
         raise ValueError("Invalid training budget or recovery")
-    for point,reference in [(0,directory("training",("A",key[1]))),(M,None)]:
+    for point,reference in [(0,study.directory("training",("A",key[1]))),(M,None)]:
         file = f"models/{point:07}.pt"
         model = torch.load(path/file,map_location="cpu",weights_only=True)["online"]
         match = (torch.load(reference/file,map_location="cpu",weights_only=True)["online"]
@@ -61,7 +67,8 @@ def audit(key):
             or not np.all(rewards["truncated"][-8:]==~rewards["terminal"][-8:])):
         raise ValueError("Unexpected budget truncation")
     np.testing.assert_array_equal(rewards["total"],rewards["delta"]+1)
-    ready,short = check_ring(rewards,replay["storage"].numpy(),STEPS.get(key[0],1),8)
+    cuts = np.fromfile(path/"cut.bin",np.uint8)>=2 if "cut" in config else None
+    ready,short = check_ring(rewards,replay["storage"].numpy(),STEPS.get(config.get("after_td"),1),8,cuts)
     logs = list(map(json.loads,(path/"training.jsonl").read_text().splitlines()))
     if (len(logs)!=1000 or logs[9]["buffer_count"]!=ready or any(
             r["placements"]!=i*1000 or r["updates"]!=max(0,250*i-2500)
@@ -88,7 +95,7 @@ def collect(path,keys,progress):
         stats,logs,samples = audit(key)
         training.append(meta|stats)
         validation.extend(meta|row|dict(seconds=logs[row["placements"]//1000-1]["elapsed_s"]
-                          if row["placements"] else 0.) for row in load(directory("validation",key)/"done.json")["curve"])
+                          if row["placements"] else 0.) for row in load(phase510.directory("validation",key)/"done.json")["curve"])
         for row in logs:
             windows.append(meta|{k:row[k] for k in ("placements","elapsed_s","epsilon","buffer_count","updates",
                            "loss","td_error","mean_value","interval_reward_rate","pieces_per_s")})

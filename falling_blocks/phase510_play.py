@@ -2,7 +2,8 @@
 import numpy as np
 import torch
 
-from .phase510 import directory, configuration, M, OLD, load, save
+from . import phase510
+from .phase510 import M, OLD, load, save
 from .phase54_evaluation import check_panel, select
 from .phase56_evaluation import Policy
 from .phase57_evaluation import basics, summarize, snapshot, check_old
@@ -10,19 +11,19 @@ from .phase58_play import play, partitions, record
 from .phase59_risk import outcomes, geometry
 
 
-def model(key,point):
+def model(key,point,study=phase510):
     torch.set_num_threads(1)
-    if point not in configuration(key)["checkpoints"]:
+    if point not in study.configuration(key)["checkpoints"]:
         raise ValueError("Not a study checkpoint")
-    return Policy(directory("training",key)/f"models/{point:07}.pt")
+    return Policy(study.directory("training",key)/f"models/{point:07}.pt")
 
 
-def validation(path,key):
+def validation(path,key,study=phase510):
     curve = []
     count = 0
-    original = directory("training",key)/"evaluation"
-    for point in configuration(key)["checkpoints"]:
-        policy = model(key,point)
+    original = study.directory("training",key)/"evaluation"
+    for point in study.configuration(key)["checkpoints"]:
+        policy = model(key,point,study)
         file = path/f"{point}.json"
         games = load(file) if file.exists() else []
         for i in range(len(games),100):
@@ -52,14 +53,14 @@ def validation(path,key):
     return dict(choices=choices,curve=curve,count=count)
 
 
-def formal(path,key):
+def formal(path,key,study=phase510):
     code,root = key
     method,step,tag = code.split("_")
     point = int(step)
-    choices = load(directory("validation",(method,root))/"done.json")["choices"]
+    choices = load(study.directory("validation",(method,root))/"done.json")["choices"]
     if point not in choices.values() or tag not in ("P0","P4"):
         raise ValueError("Unselected checkpoint or policy")
-    policy = model((method,root),point)
+    policy = model((method,root),point,study)
     rows = {"S":[],"L":[]}
     count = 0
     for seed in range(20000,20200):
@@ -99,5 +100,5 @@ def formal(path,key):
     return dict(count=count,locks=sum(r["pieces"] for r in rows["L"]+rows["S"][50:]))
 
 
-def evaluate(path,stage,key):
-    return {"validation":validation,"formal":formal}[stage](path,key)
+def evaluate(path,stage,key,study=phase510):
+    return {"validation":validation,"formal":formal}[stage](path,key,study)

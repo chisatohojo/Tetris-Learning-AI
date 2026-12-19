@@ -31,15 +31,15 @@ def summarize_panel(rows,limit):
     return result
 
 
-def collect(path,keys,progress):
+def collect(path,keys,progress,*,locate=directory,compare=contrasts):
     estimates,episodes,curves = [],[],[]
     for i,(m,s) in enumerate(keys):
-        choice = load(directory("validation",(m,s))/"done.json")["choices"]
+        choice = load(locate("validation",(m,s))/"done.json")["choices"]
         for point in sorted(set(choice.values())):
             roles = [role for role,p in choice.items() if p==point]
             for tag in ("P0","P4"):
                 meta = dict(method=m,root=s,point=point,policy=tag)
-                src = directory("formal",(f"{m}_{point}_{tag}",s))
+                src = locate("formal",(f"{m}_{point}_{tag}",s))
                 panels = dict(S=[],L=[])
                 for seed in range(20000,20200):
                     items = load(src/f"{seed}.json")
@@ -67,7 +67,7 @@ def collect(path,keys,progress):
     write_csv(path/"roots.csv",estimates)
     write_csv(path/"summary.csv",grouped(estimates,KEYS,fields))
     write_csv(path/"survival.csv",curves)
-    paired = list(contrasts(estimates,fields))
+    paired = list(compare(estimates,fields))
     write_csv(path/"paired.csv",paired)
     by = groups(paired,KEYS+["base"])
     stats = list(grouped(paired,KEYS+["base"],fields))

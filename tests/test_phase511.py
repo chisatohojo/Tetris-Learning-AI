@@ -3,7 +3,7 @@ import pytest
 import torch
 
 from falling_blocks.after_cut import CutLearner, PROBE, cut_generator
-from falling_blocks.after_td import WIDTH, REWARDS
+from falling_blocks.after_td import WIDTH
 from falling_blocks.q_variant_training import train,load_recovery
 from test_phase510 import config,learner
 from test_q_study import equal_state
@@ -66,3 +66,49 @@ def test_flag_overrides_greedy_coincidence():
     ids = a.actions(np.zeros((2,WIDTH),np.uint8),mask,6)
     assert not ids.any() and a.cuts.all()
     assert not np.frombuffer(a.probes,PROBE)["greedy"].any()
+
+
+def test_unrelated_rng_and_same_epsilon_actions(tmp_path):
+    traces = []
+    for method in ("B","F","G"):
+        c = dict(config("B",4),learning_starts=160)
+        if method!="B":
+            c["cut"]=method
+        train(c,tmp_path/method,4,"cpu",[0,9999],device_name="cpu",collector_processes=False)
+        state = load_recovery(tmp_path/method/"recovery")
+        traces.append(state)
+    for state in traces[1:]:
+        for k in ("exploration","sampler","online"):
+            equal_state(traces[0][k],state[k])
+        for a,b in zip(traces[0]["lanes"],state["lanes"]):
+            equal_state(a.state(),b.state())
+        np.testing.assert_array_equal(traces[0]["replay"]["storage"][:,-4:],state["replay"]["storage"][:,-4:])
+    f,g = (np.fromfile(tmp_path/m/"cut.bin",np.uint8) for m in "FG")
+    assert np.array_equal(f&1,g&1) and not np.array_equal(f>>1,g>>1)
+
+
+def test_recovered_draws_match_ring_and_terminal_history(tmp_path):
+    from falling_blocks.phase511_audit import timeline,origins
+    from falling_blocks.phase510_audit import check_ring
+    from falling_blocks.q_rewards import RECORD
+    from falling_blocks.q_training import seeds_for
+    c = dict(config("B",4),cut="G")
+    train(c,tmp_path,4,"cpu",[0,9999],device_name="cpu",collector_processes=False)
+    state = load_recovery(tmp_path/"recovery")
+    flags = np.fromfile(tmp_path/"cut.bin",np.uint8)
+    rewards = np.fromfile(tmp_path/"rewards.bin",RECORD)
+    ready,last,k,mixed = timeline(rewards,3,flags,4)
+    assert (ready>=last).all() and (mixed<=k).all()
+    assert (last%4==np.arange(160)%4).all()
+    check_ring(rewards,state["replay"]["storage"].numpy(),3,4,flags>=2)
+    rng = np.random.default_rng(seeds_for(c,"DQN-C",4)[2])
+    idx = origins(ready,c,rng)
+    assert rng.bit_generator.state==state["sampler"]
+    np.testing.assert_array_equal(rewards["terminal"][idx],
+        np.fromfile(tmp_path/"diagnostics.bin",np.float32).reshape(-1,3,8)[:,2])
+
+
+def test_probe_sample_excludes_reserved_seeds():
+    from falling_blocks.phase511_probe import start
+    with pytest.raises(ValueError):
+        start(30000,[])

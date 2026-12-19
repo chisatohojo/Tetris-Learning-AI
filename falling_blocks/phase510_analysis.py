@@ -1,6 +1,7 @@
 """Generate the Phase 5.10 tables and presentation material under the new output only."""
 from statistics import mean
-from .phase510 import OUT, directory, load, save
+from . import phase510
+from .phase510 import OUT, load, save
 from .phase510_branches import branch, contrasts
 from .phase510_audit import collect as training
 from .phase510_panels import collect as panels
@@ -14,16 +15,16 @@ def reduce_rows(rows,keys,fields):
         yield dict(zip(keys,group),units=len(subset))|{k:mean(r[k] for r in subset) for k in fields}
 
 
-def errors(path,keys,progress):
+def errors(path,keys,progress,study=phase510):
     identifiers = ["scope","method","risk","horizon"]
     details,roots = [],[]
     for i,key in enumerate(keys):
         method,root = key
-        selection = load(directory("branches",key)/"samples.json")
+        selection = load(study.directory("branches",key)/"samples.json")
         for scope,items in selection.items():
             rows = []
             for index,item in enumerate(items):
-                row = branch(key,scope,index)
+                row = branch(key,scope,index,study)
                 if any(row[k]!=item[k] for k in ("seed","digest","index")) or not 10000<=row["seed"]<10100:
                     raise ValueError("Wrong branch cohort")
                 meta = dict(scope=scope,method=method,root=root,sample=index,seed=row["seed"],
