@@ -90,6 +90,18 @@ def render():
          [number(mean(float(r["mae"]) for r in read("td") if r["method"]==m and r["point"]=="1000000"))]
          for m in METHODS))
     result["runtime"] = table("項目 測定値",([r["item"],number(r["value"])] for r in read("runtime")))
+    by_root = {(r["method"],r["root"]):float(r["pieces"]) for r in read("roots")
+               if r["policy"]=="P0" and r["role"]=="million" and r["split"]=="L"}
+    result["roots"] = table("学習ルート A固定 B−A C−A D−A E−A",
+        ([s,number(v)]+[number(by_root[m,s]-v,"d") for m in "BCDE"]
+         for (method,s),v in by_root.items() if method=="A"))
+    validation = read("validation")
+    def snapshot(m,n,k):
+        return number(mean(float(r[k]) for r in validation if r["method"]==m and int(r["placements"])==n))
+    result["growth"] = table("方式 50万固定時の生存 80万固定時の生存 100万固定時の生存 50万Q 80万Q 100万Q",
+        ([m]+[snapshot(m,n,k) for k in ("pieces","q") for n in (500000,800000,1000000)] for m in METHODS))
+    result["multi"] = table("方式 1行 2行 3行 4行",
+        ([m]+row(m,"P0",[(f"share_{n}","p") for n in range(1,5)]) for m in METHODS))
     return result
 
 

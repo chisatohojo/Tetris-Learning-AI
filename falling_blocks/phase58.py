@@ -90,7 +90,12 @@ def stage_run(name,jobs,width,status,*,output=OUT,module=MODULE,locate_job=direc
             if done(j):
                 count += bar["total"]//len(jobs)
             elif path.exists():
-                info = load(path)
+                try:
+                    info = load(path)
+                except (FileNotFoundError, PermissionError):
+                    # A Windows worker may be publishing the next progress snapshot.
+                    # This file is advisory. Keep monitoring memory and live children.
+                    continue
                 if "count" not in info:
                     info = dict(count=info["placements"],point=info["placements"])
                 count += info["count"]

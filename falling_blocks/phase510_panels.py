@@ -1,8 +1,6 @@
 """One statistical unit per training root, including the paired contrasts."""
-import numpy as np
-
 from .experiment import survival, write_csv
-from .phase510 import OUT, ROOT, directory, load
+from .phase510 import ROOT, directory, load
 from .phase510_audit import distribution
 from .phase57_analysis import groups, avg, difference
 from .phase59_panels import summarize

@@ -2,6 +2,21 @@
 
 落ち物パズルで、AIが試行錯誤を通じて獲得する配置戦略を比較する研究プロジェクトです。Phase 0 でゲーム環境と記録を整備し、Phase 1 で5つのベースラインと共通評価ランナーを追加しました。
 
+## Phase 5.10　Afterstate の教師値と消去判断
+
+100万固定での単独性能は、既存の AS-D 1-step が3・5・10-step と Double を上回りました。[研究レポート](docs/phase510-report.md)に共通盤面と自方式の訪問盤面での比較を、[事前プロトコル](docs/phase510-protocol.md)に教師値と選択規則を掲載しています。
+
+実行には Windows の既存仮想環境、CUDA、Phase 4 の CPU 版 PyTorch、Phase 5.6 の AS-D モデルと学習・評価記録、5.7 の検証・分岐記録、5.8 の監査・集計・計測結果が必要です。これらの大容量データは Git 管理外です。
+
+```powershell
+.\.venv\Scripts\python.exe -m falling_blocks.phase510
+.\.venv\Scripts\python.exe -m falling_blocks.phase510 monitor
+.\.venv\Scripts\python.exe -m falling_blocks.phase510_verify
+.\.venv\Scripts\python.exe -m pytest -q
+```
+
+先頭のコマンドは新規実行と再開を兼ね、独立した進捗GUIを起動します。2行目は表示を閉じたときの再表示用です。出力は `artifacts/phase510/` に分離し、`analysis/` に統計CSVとPNG、`analysis/replays/index.csv` に照合済みリプレイの索引を保存します。公開表を生成する際は完了後に `python -m falling_blocks.phase510_report --export` で実行時間等を記録します。照合コマンドは今回の実測記録を対象とするため、別の実行で時間などが変われば差異を検出します。
+
 ## Phase 5.9　介入頻度・判断基準と危険盤面からの復旧
 
 AS-D・500万固定の正式Lで9方策を比較しました。価値差の小さい見送りを消去に替えるP4は、介入率が近いランダム介入と逆方向介入を全5学習ルートで上回りました。平均生存と得点効率のパレート集合にはP0・P4・H2が残りました。[研究結果と比較表](docs/phase59-report.md)および[校正・選択・危険判定の事前規定](docs/phase59-protocol.md)を参照してください。
