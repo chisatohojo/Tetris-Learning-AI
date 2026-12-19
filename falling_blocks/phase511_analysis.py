@@ -32,20 +32,20 @@ def compare(rows,fields):
             yield meta|dict(base="P0")|difference(r,index[m,role,split,"P0",s],fields)
 
 
-def paired_metrics(path,name,rows,keys,fields):
+def paired_metrics(path,name,rows,keys,fields,pairs=PAIRS):
     result = []
     for group,subset in groups(rows,keys+["root"]).items():
         index = {r["method"]:r for r in subset}
-        for method,base in PAIRS:
+        for method,base in pairs:
             meta = dict(zip(keys+["root"],group),method=method,base=base)
             result.append(meta|difference(index[method],index[base],fields))
     write_csv(path/f"{name}-paired.csv",result)
     write_csv(path/f"{name}-differences.csv",grouped(result,keys+["method","base"],fields))
 
 
-def inspect_probes(key,reference):
-    path = directory("probe",key)
-    for point in configuration(key)["checkpoints"]:
+def inspect_probes(key,reference,study=study):
+    path = study.directory("probe",key)
+    for point in study.configuration(key)["checkpoints"]:
         games = load(path/f"{point}.json")
         if [r["seed"] for r in games]!=list(range(10000,10100)):
             raise ValueError("Unexpected validation panel")
@@ -60,19 +60,19 @@ def inspect_probes(key,reference):
                        agreement=mean(r["greedy_id"]==r["fixed_id"] for r in games),**stats)
 
 
-def learning(path,keys,progress):
+def learning(path,keys,progress,study=study,pairs=PAIRS):
     runs,diagnostics,validation,probes = [],[],[],[]
     reference = {}
     for i,key in enumerate(keys):
         meta = dict(method=key[0],root=key[1])
-        result,rows = training(key)
+        result,rows = training(key,study)
         runs.append(meta|result)
         diagnostics.extend(meta|r for r in rows)
-        src = directory("validation",key)
+        src = study.directory("validation",key)
         ranking = load(src/"done.json")
         if select(ranking["curve"])!=ranking["choices"]:
             raise ValueError("Validation selection changed")
-        if [r["placements"] for r in ranking["curve"]]!=configuration(key)["checkpoints"]:
+        if [r["placements"] for r in ranking["curve"]]!=study.configuration(key)["checkpoints"]:
             raise ValueError("Missing checkpoint")
         for r in ranking["curve"]:
             games = load(src/f"{r['placements']}.json")
@@ -82,7 +82,7 @@ def learning(path,keys,progress):
                 if abs(mean(g["short"][metric] for g in games)-r[metric])>1e-6:
                     raise ValueError("Validation summary mismatch")
             validation.append(meta|r)
-        probes.extend(inspect_probes(key,reference))
+        probes.extend(inspect_probes(key,reference,study))
         if progress(i+1):
             return
     # A/B have no exploration flags or collection probes. Empty fields stay missing.
@@ -99,7 +99,7 @@ def learning(path,keys,progress):
     write_csv(path/"probe.csv",probes)
     fields = list(probes[0])[4:]
     write_csv(path/"probe-summary.csv",grouped(probes,["method","point","scope"],fields))
-    paired_metrics(path,"probe",probes,["point","scope"],fields)
+    paired_metrics(path,"probe",probes,["point","scope"],fields,pairs)
     return validation,diagnostics,probes
 
 

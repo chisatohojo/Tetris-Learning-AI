@@ -55,7 +55,8 @@ def audit(key,study=phase510):
             or sorted(int(f.stem) for f in (path/"models").glob("*.pt"))!=config["checkpoints"]
             or key[0]!="A" and len(list((path/"recovery").glob("*.pt")))!=3):
         raise ValueError("Invalid training budget or recovery")
-    for point,reference in [(0,study.directory("training",("A",key[1]))),(M,None)]:
+    first = "C" if config.get("model",{}).get("architecture")=="cnn" else "A"
+    for point,reference in [(0,study.directory("training",(first,key[1]))),(M,None)]:
         file = f"models/{point:07}.pt"
         model = torch.load(path/file,map_location="cpu",weights_only=True)["online"]
         match = (torch.load(reference/file,map_location="cpu",weights_only=True)["online"]

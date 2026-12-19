@@ -91,9 +91,9 @@ def probe_drift(key,point,probes,flags):
                 **stats("online_q",seen["chosen_q"]))
 
 
-def training(key):
-    path = directory("training",key)
-    c = configuration(key)
+def training(key,study=study):
+    path = study.directory("training",key)
+    c = study.configuration(key)
     summary,logs,samples = audit(key,study)
     state = load_recovery(path/"recovery")
     known = "cut" in c
@@ -104,7 +104,7 @@ def training(key):
         probes = np.fromfile(path/"probes.bin",PROBE)
         if len(probes)!=8000:
             raise ValueError("Missing collection probes")
-    steps = 1 if key[0]=="A" else 3
+    steps = 3 if c.get("after_td")=="B" else 1
     records = np.memmap(path/"rewards.bin",RECORD,"r")
     ready,last,k,mixed = timeline(records,steps,flags)
     if known:
