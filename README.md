@@ -2,6 +2,25 @@
 
 落ち物パズルで、AIが試行錯誤を通じて獲得する配置戦略を比較する研究プロジェクトです。Phase 0 でゲーム環境と記録を整備し、Phase 1 で5つのベースラインと共通評価ランナーを追加しました。
 
+## Phase 5.9　介入頻度・判断基準と危険盤面からの復旧
+
+AS-D・500万固定の正式Lで9方策を比較しました。価値差の小さい見送りを消去に替えるP4は、介入率が近いランダム介入と逆方向介入を全5学習ルートで上回りました。平均生存と得点効率のパレート集合にはP0・P4・H2が残りました。[研究結果と比較表](docs/phase59-report.md)および[校正・選択・危険判定の事前規定](docs/phase59-protocol.md)を参照してください。
+
+既存のWindows環境、Phase 4のCPU版PyTorch、Phase 5.7の保存モデルと評価履歴、Phase 5.8の評価・監査成果物が必要です。再開を含む実行、実行記録の出力と公開表の照合、統計と代表例の検証、全テストを順に実行できます。
+
+```powershell
+.\.venv\Scripts\python.exe -m falling_blocks.phase59
+.\.venv\Scripts\python.exe -m falling_blocks.phase59_report --export
+.\.venv\Scripts\python.exe -m falling_blocks.phase59_verify
+.\.venv\Scripts\python.exe -m pytest -q
+```
+
+監督プロセスが独立GUIを起動します。表示を再度開くには `phase59-monitor.bat` を使います。出力は `artifacts/phase59/` のみです。`choice.json` に選択条件、`analysis/` に集計CSVとグラフ、`analysis/replays/` に同一盤面からの成功・失敗例と復旧例を保存します。照合は本研究の保存記録を対象とし、別の実行で計時値などが異なる場合も差分として検出します。以下は復旧例で危険域に入った直後の候補を再構成するコマンドです。
+
+```powershell
+.\.venv\Scripts\python.exe -m falling_blocks.phase59_clips artifacts/phase59/analysis/replays/recovery-H4.jsonl 350
+```
+
 ## Phase 5.8　消去見送りの監査と推論時の介入
 
 Phase 5.7のAS-C/Dの重みを固定し、推論時の7方策を比較しました。検証で選んだ共通閾値20を使うと、AS-D・500万固定の正式L平均生存は1,857.00から2,938.04固定に伸びました。[研究レポート](docs/phase58-report.md)と[事前規定](docs/phase58-protocol.md)に選択手順と得点効率の変化をまとめました。旧レポートのAS-D・500万固定に関する即時消去側の予測Vを880.67、500固定までの実績Vを900.50に訂正しています。
