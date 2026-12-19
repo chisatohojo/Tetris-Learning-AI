@@ -23,7 +23,7 @@ def choose(key,c,g,q,future):
     return b if key=="P1" or float(q[g])-float(q[b]) <= THRESHOLDS[key] else g
 
 
-def play(policy,key,seed,limit,pause=None):
+def play(policy,key,seed,limit,pause=None,*,gaps=None):
     if not (10000<=seed<10100 or 20000<=seed<20200) or key not in ALL:
         raise ValueError("Unexpected policy or seed")
     env = FallingBlocks(Settings("B"))
@@ -36,6 +36,8 @@ def play(policy,key,seed,limit,pause=None):
         j = choose(key,c,g,q,future)
         action = int(c.actions[j])
         r["policy_us"] = (perf_counter()-t)*1e6
+        if gaps is not None and not c.codes[g] and c.codes.any():
+            gaps.append((i,float(q[g])-float(q[alternative(c.score,future)])))
         r["changed"] = g!=j
         r["possible"] = c.codes.any()
         r["q"],r["v"] = q[j],v[j]

@@ -3,7 +3,7 @@ import pytest
 import torch
 
 from falling_blocks.after_learning import reward_spec
-from falling_blocks.after_td import HistoryReplay, TDLearner, WIDTH
+from falling_blocks.after_td import TDLearner, WIDTH
 from falling_blocks.q_variant_training import train, load_recovery
 from test_q_learning import short_config
 from test_q_study import equal_state
@@ -79,3 +79,74 @@ def test_double_uses_online_selection_and_terminal_mask():
     batch = torch.zeros((3,4),dtype=torch.uint8)
     batch[2,-2]=1
     np.testing.assert_allclose(agent.targets(batch),[1+.995,11,0])
+
+
+def test_ring_schedule_and_no_cross_lane(tmp_path):
+    from falling_blocks.phase510_audit import check_ring
+    from falling_blocks.q_rewards import RECORD
+    cfg = config("D",4)
+    result = train(cfg,tmp_path,4,"cpu",[0,9999],device_name="cpu",collector_processes=False)
+    data = load_recovery(tmp_path/"recovery")["replay"]["storage"].numpy()
+    rewards = np.fromfile(tmp_path/"rewards.bin",RECORD)
+    _,cuts = check_ring(rewards,data,10,4)
+    assert cuts==sum(result["flush"]["truncated"])
+    data[0,-3] += 1
+    with pytest.raises(AssertionError):
+        check_ring(rewards,data,10,4)
+
+
+def test_gap_audit_and_reserved_seeds():
+    from falling_blocks.phase58_play import play
+    from falling_blocks.phase510_play import record
+    from falling_blocks.phase56_evaluation import Policy
+    from falling_blocks.after_learning import ValueNet
+    net = Policy()
+    net.extended,net.alpha,net.net = True,1.,ValueNet({"afterstate":"D"})
+    with pytest.raises(ValueError):
+        play(net,"P4",30000,1)
+    for tag in ("P0","P4"):
+        gaps = []
+        trace,end,t = play(net,tag,10000,100,gaps=gaps)
+        r = record(trace,end,10000,t)
+        assert len(gaps)==r["skips"]+r["interventions"]
+        assert r["interventions"]==sum(g<=20 and tag=="P4" for _,g in gaps)
+
+
+def test_common_action_pair_is_fixed_across_networks():
+    from falling_blocks.phase510_branches import pair, reset, fingerprint, decision, contrasts
+    from falling_blocks.phase56_evaluation import Policy
+    from falling_blocks.phase57_branches import HORIZONS
+    net = Policy()
+    net.alpha=1
+    net.net = object()
+    def score(c):
+        q = -c.score.astype(float)
+        return c.score+1,(2*q-1)/.995,2*q-1,q
+    net.score = score
+    for seed in range(10000,10100):
+        env,obs,info = reset(seed)
+        actions = bytearray()
+        for i in range(100):
+            c,g,q,v,future = decision(net,obs,info["action_mask"])
+            actions.append(int(c.actions[g]))
+            if not c.score[g] and c.score.any():
+                item = dict(seed=seed,index=i,digest=fingerprint(obs,info))
+                game = dict(actions=actions.hex())
+                own = pair(net,item,game)
+                net.score = lambda c:(c.score+1,c.score*0.,c.score*0.,c.score.astype(float)+1)
+                shared = pair(net,item,game,own)
+                assert all(own[k]["actions"][:2]==shared[k]["actions"][:2] for k in "AB")
+                assert next(contrasts(own))["q"]>0>next(contrasts(shared))["q"]
+                assert tuple(d["horizon"] for d in contrasts(shared))==HORIZONS
+                return
+            obs,_,end,_,info = env.step(actions[-1])
+            if end:
+                break
+    pytest.fail("No test opportunity")
+
+
+def test_game_then_root_weighting():
+    from falling_blocks.phase510_analysis import reduce_rows
+    source = [dict(seed=s,root=0,q=q) for s,q in [(1,1.),(1,3.),(2,8.)]]
+    games = list(reduce_rows(source,["root","seed"],["q"]))
+    assert next(reduce_rows(games,["root"],["q"]))["q"]==5
