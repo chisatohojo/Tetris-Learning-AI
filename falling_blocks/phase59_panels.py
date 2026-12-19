@@ -8,7 +8,7 @@ from .phase5_catalog import csv_rows
 from .phase57_analysis import avg, groups, difference
 from .phase58_analysis import values
 from .phase58_selection import panel, path_for
-from .phase59 import CONTROL, MATCH, STREAMS, OLD, directory, job, primary, load
+from .phase59 import CONTROL, MATCH, STREAMS, OLD, directory, job, primary, load, analysis_roles
 
 KEYS = ["factor","role","split","policy"]
 ROOT = KEYS+["root"]
@@ -126,7 +126,7 @@ def collect(path,spec,choice,progress):
                             policy=policy(t),stream=t,rng=STREAMS.get(t))
                 for r in panel_data:
                     records.append({k:v for k,v in r.items() if k not in ("actions","tail","elapsed")}|meta)
-                for role in m["roles"]:
+                for role in analysis_roles(m,t,choice["winner"]):
                     streams.append(dict(**meta,role=role,**vals))
                     curves.extend(dict(**meta,role=role,**s) for s in curve(panel_data,limit))
         if progress(int(38*(i+1)/len(spec["models"]))):

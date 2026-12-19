@@ -24,6 +24,12 @@ def primary(m):
     return m["factor"]=="D" and m["point"]==5*M
 
 
+def analysis_roles(m,tag,winner):
+    # One final D checkpoint is also a short-selected checkpoint. Only shared
+    # comparisons can contribute to that second cohort.
+    return [role for role in m["roles"] if role=="final" or tag in (*CONTROL,winner)]
+
+
 def job(m,tag):
     return f"{m['factor']}{m['point']}_{tag}",m["root"]
 

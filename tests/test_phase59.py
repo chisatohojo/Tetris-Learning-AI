@@ -100,3 +100,34 @@ def test_pareto_and_censoring():
     assert dominates(dict(a,pieces=1001),b)
     assert not dominates(dict(a,pieces=1001,score_per_100=39),b)
     assert list(curve([a,b],1000))[-1]==dict(lock=1000,at_risk=2,survival=.5)
+
+
+def test_overlapping_models_do_not_leak_primary_only_policies():
+    from falling_blocks.phase59 import analysis_roles
+    m = dict(factor="D",point=5*M,roles=["final","selected"])
+    for policy in ("R1a","R2","H1","H2","H3"):
+        assert analysis_roles(m,policy,"H4")==["final"]
+    for policy in ("P0","P1","P4","H4"):
+        assert analysis_roles(m,policy,"H4")==m["roles"]
+
+
+def test_report_disallows_unverified_table_edit(monkeypatch,tmp_path):
+    from falling_blocks import phase59_report as report
+    path = tmp_path/"report.md"
+    original = report.table("Policy Rate",[["P4","65.29%"]])
+    monkeypatch.setattr(report,"REPORT",path)
+    monkeypatch.setattr(report,"render",lambda: {"metric":original})
+    path.write_text("# Results\n\n"+original,encoding="utf8")
+    assert report.check_report()==1
+    path.write_text(original.replace("65.29","65.92"),encoding="utf8")
+    with pytest.raises(ValueError,match="CSV mismatch"):
+        report.check_report()
+
+
+def test_dashboard_reaches_complete():
+    from falling_blocks.phase57_monitor import progress
+    from falling_blocks.phase59 import NAMES
+    bars = {k:dict(count=1,total=1,elapsed=10,weight=10,complete=True) for k in NAMES}
+    state = dict(bars=bars,started=0,ended=80)
+    overall = progress(state,tuple(NAMES))["all"]
+    assert overall[:3]==(1,len(NAMES),0) and overall[-1]==0
