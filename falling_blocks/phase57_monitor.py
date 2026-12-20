@@ -102,7 +102,7 @@ def main(output=OUT, stages=STAGES, names=NAMES, phase="5.7", units=None):
         h = resources()
         if time()-last > 60:
             size = directory_bytes(output)
-            if phase in ("5.13","5.14"):
+            if phase in ("5.13","5.14","5.15"):
                 cpu = cpu_temperature()
             last = time()
         text = [units or "単位　学習は追加固定、検証・S/Lはゲーム、分岐はモデル、集計は%、総合は工程数"]
@@ -118,7 +118,12 @@ def main(output=OUT, stages=STAGES, names=NAMES, phase="5.7", units=None):
             b = state["finished"]
             text.append(f"完了 B {b['B']}/25    D {b['D']}/25    H-B3 {b['H']}/5    "
                         f"自然終了 {state['natural']} 件    CPU {cpu}")
+        if phase=="5.15" and (trial:=state.get("estimate")):
+            text.append(f"CPU 最大{trial['width']}並列   パイロット {trial['rate']:.0f}固定/秒   {cpu}")
         for r in state.get("active",[]):
+            if phase=="5.15":
+                text.append(f"学習 {r.get('root','—')}    環境 {r['seed']}     処理済 {r['count']:,}")
+                continue
             if phase=="5.14":
                 n = r.get("point",0)
                 score = r.get("score",0)
