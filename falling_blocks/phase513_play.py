@@ -105,8 +105,15 @@ def pack(rows,state):
     return zlib.compress(pickle.dumps((rows,state),protocol=5),1)
 
 
-def chunks(path):
-    return sorted(path.glob("*.block"))
+def chunks(path,source=None):
+    """Sort by cumulative lock count, including the first seven-digit checkpoint."""
+    files = sorted(path.glob("*.block"),key=lambda f:int(f.stem))
+    if source is not None:
+        base = chunks(source)
+        if not base or (files and int(files[0].stem)<=int(base[-1].stem)):
+            raise ValueError("Missing or overlapping prefix")
+        files = base+files
+    return files
 
 
 def read(file):
@@ -114,8 +121,8 @@ def read(file):
     return pickle.loads(zlib.decompress(file.read_bytes()))
 
 
-def history(path):
-    return np.concatenate([read(f)[0] for f in chunks(path)])
+def history(path,source=None):
+    return np.concatenate([read(f)[0] for f in chunks(path,source)])
 
 
 def identity(obs,info):
@@ -129,8 +136,8 @@ def snapshot(path,state):
           score=info["score"],lines=info["lines"]))
 
 
-def play(path,key,seed,net,fast,cap=CAP):
-    files = chunks(path)
+def play(path,key,seed,net,fast,cap=CAP,source=None):
+    files = chunks(path,source)
     state = read(files[-1])[1] if files else initial(key,seed)
     if files and state[2]["placed"]!=int(files[-1].stem):
         raise ValueError("Checkpoint offset mismatch")
@@ -151,13 +158,14 @@ def play(path,key,seed,net,fast,cap=CAP):
         snapshot(path,state)
         if pause and n<cap:
             return dict(paused=True,placements=n)
-    data = history(path)
     info = state[2]
-    if len(data)!=info["placed"] or not (len(data)==cap or info["end_reason"]=="top_out"):
+    actions = b"".join(read(f)[0]["frame"][:,0].tobytes() for f in chunks(path,source))
+    if len(actions)!=info["placed"] or not (len(actions)==cap or info["end_reason"]=="top_out"):
         raise ValueError("Incomplete game")
-    actions = data["frame"][:,0].tobytes()
+    if source is not None and not actions.startswith((source/"actions.bin").read_bytes()):
+        raise ValueError("Action prefix changed")
     publish(path/"actions.bin",actions)
-    return dict(count=len(data),score=info["score"],lines=info["lines"],end=info["end_reason"] or "cap",
+    return dict(count=len(actions),score=info["score"],lines=info["lines"],end=info["end_reason"] or "cap",
                 digest=sha256(actions).hexdigest(),seed=seed,method=key[0],root=key[1])
 
 
@@ -204,8 +212,8 @@ def replay_steps(state,rows):
     return env,obs,info,rng
 
 
-def seek(path,key,seed,n):
-    files = chunks(path)
+def seek(path,key,seed,n,source=None):
+    files = chunks(path,source)
     prior = [f for f in files if int(f.stem)<=n]
     state = read(prior[-1])[1] if prior else initial(key,seed)
     delta = n-state[2]["placed"]

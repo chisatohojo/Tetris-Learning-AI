@@ -102,7 +102,7 @@ def main(output=OUT, stages=STAGES, names=NAMES, phase="5.7", units=None):
         h = resources()
         if time()-last > 60:
             size = directory_bytes(output)
-            if phase=="5.13":
+            if phase in ("5.13","5.14"):
                 cpu = cpu_temperature()
             last = time()
         text = [units or "単位　学習は追加固定、検証・S/Lはゲーム、分岐はモデル、集計は%、総合は工程数"]
@@ -114,7 +114,17 @@ def main(output=OUT, stages=STAGES, names=NAMES, phase="5.7", units=None):
                         f"最高 {state.get('high',0):,}点   CPU {cpu}")
             if e:=state.get("estimate"):
                 text.append(f"全件完走時の事前見積 {duration(e['seconds'])}   保存 {e['storage']:.2f} GiB")
+        if phase=="5.14":
+            b = state["finished"]
+            text.append(f"完了 B {b['B']}/25    D {b['D']}/25    H-B3 {b['H']}/5    "
+                        f"自然終了 {state['natural']} 件    CPU {cpu}")
         for r in state.get("active",[]):
+            if phase=="5.14":
+                n = r.get("point",0)
+                score = r.get("score",0)
+                text.append(f"{r['factor']}   学習 {r['root']}   環境 {r['seed']}   {n:,}固定    "
+                            f"{r.get('lines',0):,}行    {score:,}点    {100*score/max(1,n):.2f}点/100固定")
+                continue
             if phase=="5.13":
                 text.append(f"{r['factor']}   学習 {r.get('root','—')}   環境 {r['seed']}   "
                             f"{r.get('point',0):,}固定   {r.get('lines',0):,}行   {r.get('score',0):,}点")
