@@ -22,7 +22,7 @@ def figures(path,games,roots,curves,intervals,km,index):
     for m in METHODS:
         s = [r for r in km if r["policy"]==m]
         axes[0].step([0]+[r["pieces"] for r in s],[1]+[r["survival"] for r in s],
-                     where="post",lw=2,label=LABEL[m],color=COLOR[m])
+                     where="post",lw=2,ls="--" if m=="H" else "-",label=LABEL[m],color=COLOR[m])
         history = groups([r for r in curves if r["method"]==m],["root","seed"])
         grid = np.arange(101)*1000
         scores = [np.interp(grid,[0]+[r["step"] for r in g],[0]+[r["score"] for r in g]) for g in history.values()]
@@ -91,3 +91,21 @@ def figures(path,games,roots,curves,intervals,km,index):
             ax.set(xlabel="Thousand locks",ylabel=k)
     axes[0].legend()
     write(path/"representatives.png",fig)
+
+
+def failures(path,rows,games):
+    """Backward alignment. Keep every natural ending identifiable."""
+    fig,axes = canvas("Six natural exits   /   MLP Binary, last 500 locks",rows=2)
+    ended = {(r["method"],r["root"],r["seed"]) for r in games if int(r["top_out"])}
+    for key,g in groups(rows,["method","root","seed"]).items():
+        if key not in ended:
+            continue
+        for ax,k in zip(axes,("holes","center_peak","candidates","value")):
+            y = np.array([float(r[k]) for r in g])
+            # Ten-lock block means in chronological order; death belongs to the last block.
+            ax.plot(np.arange(1-len(y)//10,1)*10,y.reshape(-1,10).mean(1),
+                    lw=1.4,label="/".join(map(str,key)))
+            ax.set(xlabel="Locks relative to exit",ylabel=k)
+    axes[0].legend(fontsize=7,ncol=2)
+    axes[1].axhline(16,ls="--",color="black",lw=.9)
+    write(path/"failure-windows.png",fig)

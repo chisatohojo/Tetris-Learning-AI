@@ -160,7 +160,7 @@ def supervise():
                     bars[k]["weight"] = v
             for stage in ("games","verify","fork"):
                 run(status,stage,jobs,estimate["width"])
-                if stage=="games":
+                if stage in ("games","verify"):
                     decorate(status,stage,jobs,[])
             run(status,"analysis",jobs[:1],1)
             status.update(stage="done",label="完了",ended=time(),active=[],waiting={})

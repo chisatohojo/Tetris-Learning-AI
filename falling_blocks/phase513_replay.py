@@ -6,6 +6,22 @@ import sys
 from .phase513 import CPU,unpack,directory
 
 
+def frames(job,step,length):
+    """Stream a chosen part of an action tape from the nearest recovery point."""
+    import numpy as np
+    from .phase513_play import seek
+    key,seed = unpack(job)
+    src = directory("games",job)
+    actions = (src/"actions.bin").read_bytes()
+    if length<1 or not 1<=step<=len(actions):
+        raise ValueError("Invalid recording range")
+    env,obs,info,_ = seek(src,key,seed,step-1)
+    for i,a in enumerate(actions[step-1:step-1+length],step):
+        event = dict(step=i,action=a,before={k:np.asarray(v).tolist() for k,v in obs.items()})
+        obs,_,end,_,info = env.step(a)
+        yield event|dict(after=obs["board"].tolist(),score=info["score"],lines=info["lines"],top_out=bool(end))
+
+
 def explain(job,step,net=None):
     import numpy as np
     from .phase513_play import policy,select,seek
@@ -37,5 +53,11 @@ if __name__=="__main__":
     parser.add_argument("root",type=int)
     parser.add_argument("seed",type=int)
     parser.add_argument("step",type=int)
+    parser.add_argument("--length",type=int,help="Stream public frames as JSON Lines")
     args = parser.parse_args()
-    print(json.dumps(explain((f"{args.method}_{args.root}",args.seed),args.step)))
+    job = f"{args.method}_{args.root}",args.seed
+    if args.length is None:
+        print(json.dumps(explain(job,args.step)))
+    else:
+        for row in frames(job,args.step,args.length):
+            print(json.dumps(row))

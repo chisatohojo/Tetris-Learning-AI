@@ -2,6 +2,30 @@
 
 落ち物パズルで、AIが試行錯誤を通じて獲得する配置戦略を比較する研究プロジェクトです。Phase 0 でゲーム環境と記録を整備し、Phase 1 で5つのベースラインと共通評価ランナーを追加しました。
 
+## Phase 5.13　10万固定の耐久試験
+
+CNN-Binary は25件全て、H-B3 は5件全てが上限到達。MLP-Binary は25件中19件が到達しました。100固定当たりの平均実得点はそれぞれ840.23、440.50、750.96です。共通の5環境での延長試験です。[研究レポート](docs/phase513-report.md)と[実験プロトコル](docs/phase513-protocol.md)に、打ち切り、消去構成、終了直前の盤面と代替配置の比較を記載しました。
+
+Phase 1・5 の H-B3 履歴、Phase 5.12 の最終モデルと正式L、既存のCPU版PyTorch評価環境を使用します。これらと `artifacts/phase513/` はGit管理外です。試験は最初のコマンドで開始・再開し、完了済みのゲームは再実行しません。GUIは自動起動します。
+
+```powershell
+.\.venv\Scripts\python.exe -m falling_blocks.phase513
+.\.venv\Scripts\python.exe -m falling_blocks.phase513 monitor
+# 初回集計後の補足検査と表の出力。既存の結果照合は最後の行だけで実行可能
+.\.venv\Scripts\python.exe -m falling_blocks.phase513_cases
+.\.venv\Scripts\python.exe -m falling_blocks.phase513_report --export
+.\.venv\Scripts\python.exe -m falling_blocks.phase513_verify
+```
+
+### 任意の手からの再生
+
+`analysis/representatives.csv` に代表例、`analysis/peak-recovery.csv` に復旧事例があります。引数順は方式（B、D、H）、ルート（Hは0）、環境seed、1始まりの決定番号。長さを省略すると、その手の全候補盤面と評価値を返します。`--length` 付きでは指定した手から公開観測と結果をJSON Linesで出力します。復元にはこの実験で作った信頼できるローカルの `.block` だけを使用してください。
+
+```powershell
+.\.venv\Scripts\python.exe -m falling_blocks.phase513_replay D 726215 20000 11647
+.\.venv\Scripts\python.exe -m falling_blocks.phase513_replay B 454643389 20003 41471 --length 95
+```
+
 ## Phase 5.12　Afterstate の CNN と二値化
 
 最終モデルを介入なしで評価したところ、CNN-Binary は正式Lの全250ゲームで1万固定に到達し、100固定当たり839.93点を記録しました。MLP-Binary も平均9,815.23固定まで伸び、1ランの学習時間はCNN-Binaryの約18%でした。[研究レポート](docs/phase512-report.md)と[実験プロトコル](docs/phase512-protocol.md)に、上限による打ち切り、P4の効果、共通盤面での候補順位と感度をまとめています。
