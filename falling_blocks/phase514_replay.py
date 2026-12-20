@@ -88,10 +88,15 @@ def verify_game(path,job):
     return dict(count=last,prefix=base["count"],checked=len(files),digest=done["digest"])
 
 
-def frames(job,step,length):
+def frames(job,step,length,*,alternative=False):
     actions = tape(job)
     if length<1 or not 1<=step<=len(actions):
         raise ValueError("Outside replay")
+    if alternative:
+        branch = load(directory("cases",job)/"comparison.json")
+        if step!=branch["step"]:
+            raise ValueError("Start the comparison at the saved intervention step")
+        actions = actions[:step-1]+bytes.fromhex(branch["alternative"]["actions"])
     env,obs,info,_ = restore(job,step-1)
     for i,a in enumerate(actions[step-1:step-1+length],step):
         before = {k:np.asarray(v).tolist() for k,v in obs.items()}
@@ -122,10 +127,11 @@ if __name__=="__main__":
     cli.add_argument("seed",type=int)
     cli.add_argument("step",type=int)
     cli.add_argument("--length",type=int)
+    cli.add_argument("--alternative",action="store_true")
     args = cli.parse_args()
     job = f"{args.method}_{args.root}",args.seed
-    if args.length is None:
+    if args.length is None and not args.alternative:
         print(json.dumps(explain(job,args.step)))
     else:
-        for r in frames(job,args.step,args.length):
+        for r in frames(job,args.step,500 if args.length is None else args.length,alternative=args.alternative):
             print(json.dumps(r))

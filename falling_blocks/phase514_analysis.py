@@ -114,7 +114,7 @@ def analyze(path):
             results["legal"].extend(case["legal"])
             results["branches"].append(case["branch"])
             results["tails"].extend(case["windows"])
-        save(path/"progress.json",dict(count=i+1))
+        save(path/"progress.json",dict(count=i+1,root="集計"))
         if (path/"pause.request").exists():
             return dict(paused=True,placements=i+1)
     games = results["games"]
@@ -127,9 +127,9 @@ def analyze(path):
                 rows = [keys|r for r in rows]
             write_csv(path/f"{name}.csv",rows)
     roots,intervals,km = summarize(path,results)
-    save(path/"progress.json",dict(count=70))
+    save(path/"progress.json",dict(count=70,root="素材"))
     index = representatives(path,games,pool,results["branches"],recoveries)
-    save(path/"progress.json",dict(count=85))
+    save(path/"progress.json",dict(count=85,root="作図"))
     figures(path,games,roots,results["curves"],intervals,km,index,interval_k=100)
     strategy(path,roots,results,intervals)
     return dict(games=len(games),locks=sum(r["pieces"] for r in games),

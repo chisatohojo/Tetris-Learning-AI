@@ -2,6 +2,33 @@
 
 落ち物パズルで、AIが試行錯誤を通じて獲得する配置戦略を比較する研究プロジェクトです。Phase 0 でゲーム環境と記録を整備し、Phase 1 で5つのベースラインと共通評価ランナーを追加しました。
 
+## Phase 5.14　100万固定までの耐久試験
+
+前回の55件のうち49件を保存点から延長し、既に自然終了した6件も集計に含めました。100万固定まで生存したのは CNN-Binary が25/25件、MLP-Binary が14/25件、H-B3 が5/5件です。100固定当たりの実得点は順に840.21、751.18、440.12点でした。上限で打ち切ったゲームの寿命は未確定です。[研究レポート](docs/phase514-report.md)と[事前プロトコル](docs/phase514-protocol.md)に、学習seed別の戦略と終了前の代替配置の結果をまとめました。
+
+Phase 5.13の成果物と依存環境をそのまま使います。CPU版PyTorchの評価環境、学習済みモデル、旧復元状態はGit管理外です。監督プロセスが読み取り専用GUIを起動します。中断時は同じコマンドで再開できます。完了済みのゲームは再実行しません。
+
+```powershell
+.\.venv\Scripts\python.exe -m falling_blocks.phase514
+.\.venv\Scripts\python.exe -m falling_blocks.phase514 monitor
+# 完了後の初回のみ、終了例の追加作図と実行集計を出力
+.\.venv\Scripts\python.exe -m falling_blocks.phase514_report --export
+# 保存済みCSVと研究レポートの全表、行動列と両分岐を照合
+.\.venv\Scripts\python.exe -m falling_blocks.phase514_report
+```
+
+新規出力は `artifacts/phase514/` です。`analysis/representatives.csv` に代表例、`analysis/branches.csv` に分岐位置を記録しました。再生引数は方式（B・D・H）、学習seed（Hは0）、環境seed、1始まりの固定番号です。先頭10万固定と早期終了例では `artifacts/phase513/` の履歴も必要です。復元ファイルは信頼できるローカル出力に限って使用してください。
+
+```powershell
+# 終了直前の全代表候補と選択値を再構成
+.\.venv\Scripts\python.exe -m falling_blocks.phase514_replay B 454643389 20003 41636
+# 同じ盤面から実際の行動列と1手だけ変えた分岐をJSONLで再生
+.\.venv\Scripts\python.exe -m falling_blocks.phase514_replay B 454643389 20003 41636 --length 500
+.\.venv\Scripts\python.exe -m falling_blocks.phase514_replay B 454643389 20003 41636 --alternative
+# 7桁境界を含む末尾の再生
+.\.venv\Scripts\python.exe -m falling_blocks.phase514_replay D 454643389 20000 999999 --length 2
+```
+
 ## Phase 5.13　10万固定の耐久試験
 
 CNN-Binary は25件全て、H-B3 は5件全てが上限到達。MLP-Binary は25件中19件が到達しました。100固定当たりの平均実得点はそれぞれ840.23、440.50、750.96です。共通の5環境での延長試験です。[研究レポート](docs/phase513-report.md)と[実験プロトコル](docs/phase513-protocol.md)に、打ち切り、消去構成、終了直前の盤面と代替配置の比較を記載しました。

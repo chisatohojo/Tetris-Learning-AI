@@ -1,4 +1,5 @@
 """One-million-lock follow-up. No optimizer or training workers."""
+import argparse
 from hashlib import sha256
 from pathlib import Path
 import shutil
@@ -82,6 +83,7 @@ def worker(stage,job):
 
 def progress(status,stage,jobs,current):
     if stage=="analysis":
+        status["active"] = []
         return
     active,done,actual = [],0,0
     offset = BASE if stage=="games" else 0
@@ -149,7 +151,7 @@ def supervise():
 
 
 if __name__=="__main__":
-    parser = old.argparse.ArgumentParser()
+    parser = argparse.ArgumentParser()
     parser.add_argument("command",nargs="?",default="all",choices=("all","monitor","worker"))
     parser.add_argument("--output",type=Path,default=OUT)
     parser.add_argument("--job")

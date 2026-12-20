@@ -57,3 +57,20 @@ def strategy(path,roots,results,intervals):
             ax.set(xlabel="Relative lock",ylabel=k)
     axes[0].legend()
     write(path/"peak-recovery.png",fig)
+
+
+def endings(path,deaths):
+    from .phase5_catalog import csv_rows
+    fig,axes = canvas("New natural exits   /   10-lock means before top-out",rows=2)
+    for row in deaths:
+        if not int(row["new"]):
+            continue
+        name = f'{row["method"]}_{row["root"]}-{row["seed"]}'
+        records = csv_rows(path.parent/"cases"/name/"tail.csv")
+        for ax,k in zip(axes,("holes","center_peak","candidates","value")):
+            y = np.array([float(r[k]) for r in records]).reshape(-1,10).mean(1)
+            ax.plot(np.arange(1-len(y),1)*10,y,label=name)
+            ax.set(xlabel="Locks relative to exit",ylabel=k)
+    axes[0].legend(fontsize=8)
+    axes[1].axhline(16,color="black",ls="--",lw=1)
+    write(path/"new-exits.png",fig)
