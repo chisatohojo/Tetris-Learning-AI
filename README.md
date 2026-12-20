@@ -2,6 +2,20 @@
 
 落ち物パズルで、AIが試行錯誤を通じて獲得する配置戦略を比較する研究プロジェクトです。Phase 0 でゲーム環境と記録を整備し、Phase 1 で5つのベースラインと共通評価ランナーを追加しました。
 
+## Phase 5.12　Afterstate の CNN と二値化
+
+最終モデルを介入なしで評価したところ、CNN-Binary は正式Lの全250ゲームで1万固定に到達し、100固定当たり839.93点を記録しました。MLP-Binary も平均9,815.23固定まで伸び、1ランの学習時間はCNN-Binaryの約18%でした。[研究レポート](docs/phase512-report.md)と[実験プロトコル](docs/phase512-protocol.md)に、上限による打ち切り、P4の効果、共通盤面での候補順位と感度をまとめています。
+
+Phase 5.6 の AS-D、5.7〜5.11 の評価記録、既存の CPU 評価用 PyTorch 環境が必要です。これらは Git 管理外です。出力は `artifacts/phase512/` に分離します。1行目は起動・再開共通で、2行目は自動起動するGUIを閉じた場合の再表示用です。3行目で保存済みの評価・代表再生・レポート全表を照合します。
+
+```powershell
+.\.venv\Scripts\python.exe -m falling_blocks.phase512
+.\.venv\Scripts\python.exe -m falling_blocks.phase512 monitor
+.\.venv\Scripts\python.exe -m falling_blocks.phase512_verify
+```
+
+`analysis/` の `summary.csv` が方式別、`paired-summary.csv` が対応差、`effect-summary.csv` が2×2の効果です。`maps-*.png` に特徴マップ、`sensitivity.png` に位置別感度、`replays/index.csv` に代表再生を保存します。
+
 ## Phase 5.11　探索混入と実効TD長
 
 探索手の直前で切る F と、探索とは独立に同じ確率で切る G を比較しました。実効段数は各期間で近く、最終モデルの単独生存は全5ルートで A（1-step）、B（3-step）、G、F の順でした。[研究レポート](docs/phase511-report.md)と[事前プロトコル](docs/phase511-protocol.md)に、同じ盤面・行動での割引収益と Q の変化、旧記録で確認できない項目を記載しています。

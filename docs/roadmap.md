@@ -27,6 +27,7 @@
 | 5.9 | [完了。消去介入の頻度と判断基準を比較し、危険域への進入と復旧を分析](phase59-report.md) |
 | 5.10 | [完了。Afterstateの多段TD・Doubleと1-stepを比較し、見送り判断の予測誤差を分析](phase510-report.md) |
 | 5.11 | [完了。探索手での切断と独立切断を比較し、実効段数と共通盤面の価値誤差を分析](phase511-report.md) |
+| 5.12 | [完了。Afterstate の CNN・MLP と Raw・Binary を比較。CNN-Binary は介入なしで正式L全250件が上限到達](phase512-report.md) |
 | 6 | 未使用seedでの汎化性能・配置戦略分析 |
 | 7 | 学習経過の可視化と1920×1080・60fpsの動画出力 |
 | 8 | YouTube向け研究動画、使用素材・表題・クレジットの確認 |

@@ -51,6 +51,7 @@ def verify(study=phase510,methods="ABCDE",reader=read,check=check_report,dest=DE
                 if k!="sd" or len(values)>1:
                     close(fn(values),r[k],k)
     estimates = {}
+    absent = set()
     for key,rows in groups(read("states"),["scope","method","horizon"]).items():
         if len(rows)!=1000 or any(not 10000<=int(r["seed"])<10100 for r in rows):
             raise ValueError("Unexpected validation branch roster")
@@ -59,12 +60,18 @@ def verify(study=phase510,methods="ABCDE",reader=read,check=check_report,dest=DE
             close(int(float(r["q"])*float(r["realized_q"])<0),r["reversal"],"reversal")
         for risk in ("all","0","1"):
             subset = [r for r in rows if risk=="all" or risk==r["risk"]]
+            if not subset:
+                # A policy can avoid the danger region entirely. No conditional mean exists.
+                absent.add((key,risk))
+                continue
             clusters = [list(groups(g,["seed"]).values()) for g in groups(subset,["root"]).values()]
             for metric in ("absolute_error","reversal","q","score","realized_q","reach"):
                 estimates[key,risk,metric] = mean(mean(mean(float(r[metric]) for r in game)
                                                     for game in cluster) for cluster in clusters)
     for r in read("branches"):
         k = (r["scope"],r["method"],r["horizon"]),r["risk"],r["metric"]
+        if k[:2] in absent:
+            raise ValueError("Estimate for unobserved risk stratum")
         if k in estimates:
             close(estimates[k],r["mean"],"clustered branch result")
     for root in load(study.OUT/"manifest.json")["roots"]:

@@ -86,6 +86,12 @@ def render():
          and r["policy"]=="P0" and r["metric"] in ("pieces","score_per_100","lines")))
     t["reach"] = table("方式 "+" ".join(str(n) for n in range(1000,10001,1000)),
         ([m]+metrics(m,[(f"reach_{n}","p") for n in range(1000,10001,1000)]) for m in METHODS))
+    t["p4"] = table("方式 P4実得点 P4得点/100固定 P4複数行率 P4見送り率 得点効率差 改善数",
+        ([m]+metrics(m,[("score","n"),("score_per_100","n"),("multi","p"),("skip_rate","p")],"P4")+
+        [number(paired[m,"P0","million","L","P4","score_per_100"][k],fmt)
+        for k,fmt in [("mean","d"),("improved_up","i")]] for m in METHODS))
+    t["growth"] = table("方式 10万 20万 30万 40万 50万 60万 70万 80万 90万 100万",
+        ([m]+[number(val[m,str(p*100000),"pieces"]["mean"]) for p in range(1,11)] for m in METHODS))
     t["board"] = table("方式 1行 2行 3行 4行 最大高 中央高 空洞 凹凸 行/100固定 P4固定差 改善数",
         ([m]+metrics(m,[(f"share_{n}","p") for n in range(1,5)]+
         [(k,"n") for k in ("height","center_peak","holes","bumpiness","lines_per_100")])+
@@ -110,8 +116,8 @@ def render():
         for m in METHODS))
     t["pilot"] = table("構成 方式 装置 収集 chunk NHWC Graph 固定/秒 候補/固定 行動ms 更新ms VRAM_MiB",
         ([r["profile"],r["method"],r["device"],r["parallel"],r["chunk"],r["layout"],r["graph"]]+
-        [number(r["rate"]),number(r["candidates"]),number(1000*r["acting_wall_s"]),
-         number(1000*r["update_s"]),number(float(r["vram"])/2**20)] for r in read("pilot")))
+        [number(r["rate"]),number(r["candidates"]),number(1000*float(r["acting_wall_s"])),
+         number(1000*float(r["update_s"])),number(float(r["vram"])/2**20)] for r in read("pilot")))
     t["runtime"] = table("項目 値",([r["item"],number(r["value"])] for r in read("runtime")))
     return t
 
