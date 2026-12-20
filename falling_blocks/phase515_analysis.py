@@ -7,7 +7,7 @@ from .experiment import write_csv
 from .phase57_analysis import groups
 from .phase513_play import read,history
 from .phase513_stats import PIECES
-from .phase515 import base,FOCUS,jobs,OUT,directory,load,save
+from .phase515 import base,FOCUS,ROOTS,jobs,OUT,directory,load,save
 from .phase515_fork import HORIZONS
 
 

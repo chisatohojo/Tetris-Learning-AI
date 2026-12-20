@@ -2,6 +2,28 @@
 
 落ち物パズルで、AIが試行錯誤を通じて獲得する配置戦略を比較する研究プロジェクトです。Phase 0 でゲーム環境と記録を整備し、Phase 1 で5つのベースラインと共通評価ランナーを追加しました。
 
+## Phase 5.15　同一盤面で比較するCNN-Binaryの配置戦略
+
+5モデル・25ゲーム・2,500万固定を再分析し、共通1万局面と1手だけ変更した2,500組を比較しました。全モデルが3行消去可能なときに3行を選びました。454643389はその機会が千固定当たり46.55回あり、他の4モデルの13.03〜17.91回を上回りました。5列目の井戸を残しやすい一方、1手だけ維持を選ぶことによる得点改善は同モデルで確認できませんでした。
+
+[研究レポート](docs/phase515-report.md) · [実験プロトコル](docs/phase515-protocol.md) · [5モデルの紹介と比較素材](docs/phase515-profiles.md)
+
+既存のPhase 5.12モデル、Phase 5.13〜5.14の保存状態と行動列、CPU版PyTorch評価環境が必要です。これらはGit管理外です。信頼できるローカルの復元ファイルを使ってください。新規出力は `artifacts/phase515/` に保存されます。
+
+```powershell
+# 開始・再開。進捗GUIは自動表示し、完了済みの処理は省略
+.\.venv\Scripts\python.exe -m falling_blocks.phase515
+.\.venv\Scripts\python.exe -m falling_blocks.phase515 monitor
+# 初回のみ実行集計と補足表を出力
+.\.venv\Scripts\python.exe -m falling_blocks.phase515_report --export
+# 既存結果・集計表とレポートの照合
+.\.venv\Scripts\python.exe -m falling_blocks.phase515_report
+# 生成元の学習seed、環境seed、1始まりの固定番号を指定して全5モデルの候補Qと配置をJSON出力
+.\.venv\Scripts\python.exe -m falling_blocks.phase515_material 454643389 20000 25028
+```
+
+主な出力は `analysis/models.csv`、`columns.csv`、`matrices.csv`、`hypotheses.csv`、`effects.csv` です。横並び画像と復元データは `analysis/examples/`、重複する公開状態を補充した感度分析は `analysis/distinct/` にあります。
+
 ## Phase 5.14　100万固定までの耐久試験
 
 前回の55件のうち49件を保存点から延長し、既に自然終了した6件も集計に含めました。100万固定まで生存したのは CNN-Binary が25/25件、MLP-Binary が14/25件、H-B3 が5/5件です。100固定当たりの実得点は順に840.21、751.18、440.12点でした。上限で打ち切ったゲームの寿命は未確定です。[研究レポート](docs/phase514-report.md)と[事前プロトコル](docs/phase514-protocol.md)に、学習seed別の戦略と終了前の代替配置の結果をまとめました。

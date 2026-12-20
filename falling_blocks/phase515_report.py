@@ -2,6 +2,7 @@
 from collections import Counter
 from itertools import groupby
 import json
+from statistics import mean
 import sys
 
 from .evolution_monitor import directory_bytes
@@ -64,6 +65,17 @@ def operations():
 def export():
     audit()
     write_csv(DEST/"pilot.csv",load(OUT/"pilot.json")["trials"])
+    # Exploratory subset: the actual two opposed actions are a skip and a double.
+    final = [r for r in read("pairs") if r["kind"]=="B" and r["horizon"]=="500"
+             and {r["chosen_lines"],r["alternative_lines"]}=={"0","2"}]
+    rows = []
+    for r in read("opportunity"):
+        if r["maximum"]!="2":
+            continue
+        subset = [float(v["delta_score"]) for v in final if v["root"]==r["root"]]
+        rows.append(r|dict(skip=int(r["selected0"])/int(r["opportunities"]),
+                      pairs=len(subset),score_difference=mean(subset) if subset else None))
+    write_csv(DEST/"double-skip.csv",rows)
     write_csv(DEST/"runtime.csv",(dict(name=k,value=v) for k,v in operations()))
 
 
@@ -83,6 +95,9 @@ def render():
     tables["opportunity"] = table("学習seed 3行機会 千固定当たり 最大数を選択 2行選択 1行選択 0行選択",
         ([r["root"],r["opportunities"]]+values(r,"per1000 %execution")+
          [r["selected2"],r["selected1"],r["selected0"]] for r in read("opportunity") if r["maximum"]=="3"))
+    tables["double"] = table("学習seed 2行機会 2行実行率 1行選択 0行選択 0行率 介入組数 見送り得点差",
+        ([r["root"],r["opportunities"],number(r["execution"],"p"),r["selected1"],r["selected0"],
+          number(r["skip"],"p"),r["pairs"],number(r["score_difference"],"d")] for r in read("double-skip")))
     profile("four","4行可能回数 発生率 実行率 見送り 深井戸時2・3行 深井戸時4行 仮説列での4行",
             "opportunities4 %chance %execution skipped4 %deep_multi %deep_four %focus_four")
     tables["closure"] = table("学習seed 仮説列 平均深さ 最大深さ 列配置のみ 列配置と消去 他列消去 その他",

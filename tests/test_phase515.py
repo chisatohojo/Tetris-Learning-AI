@@ -167,3 +167,25 @@ def test_assignment_filters_duplicates_and_does_not_pad(tmp_path,monkeypatch):
     assert sum(r["n"] for r in assigned["counts"])==2001
     assert len({r["digest"] for group in assigned["plans"].values() for r in group})==2001
     assert design.assign()==assigned
+
+
+def test_saved_pair_aggregation_and_source_clip(tmp_path,monkeypatch):
+    from falling_blocks import phase515_analysis as analysis
+    from falling_blocks.phase515 import save
+    from falling_blocks.phase515_sample import write_part
+    monkeypatch.setattr(analysis,"OUT",tmp_path)
+    monkeypatch.setattr(analysis,"jobs",lambda:[("test",20000)])
+    monkeypatch.setattr(analysis,"directory",lambda stage,job:tmp_path)
+    items = []
+    for i,kind in enumerate(("B","D"),1):
+        item = dict(kind=kind,step=i,digest=str(i))
+        items.append(item)
+        row = item|dict(root=ROOTS[2],seed=20000,chosen_lines=3 if kind=="D" else 0,
+            original_left=1,delta_score=20,q_gap=4,oriented_q=4,discounted=3,
+            alt_discounted=1,alive=1,alt_alive=1)
+        write_part(tmp_path/f"{i}.pair",dict(rows=[row|dict(horizon=t) for t in HORIZONS]))
+    save(tmp_path/"assignment.json",dict(plans={"test-20000":items},counts=[dict(n=2)]))
+    clips = {}
+    summary,n = analysis.pairs(tmp_path,clips)
+    assert n==2 and len(summary)==12
+    assert clips["skip"]["step"]==1 and clips["three-source"]["step"]==2
