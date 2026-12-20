@@ -82,7 +82,7 @@ class Options:
         return data
 
 
-def options(obs, mask, *, deduplicate=True):
+def options(obs, mask, *, deduplicate=True, vectorized=False):
     legal = np.flatnonzero(mask)
     if not len(legal):
         raise ValueError("Empty decision")
@@ -100,7 +100,18 @@ def options(obs, mask, *, deduplicate=True):
     cleared = locked
     codes = np.zeros(n, np.uint8)
     full = c.full[take]
-    if full.any():
+    if vectorized and full.any():
+        idx, rows = np.nonzero(full)
+        start = full.argmax(1)
+        bits = (1 << (rows-start[idx])) >> 1
+        codes[idx] = 1+8*start[idx]
+        np.add.at(codes,idx,bits)
+        cleared = locked.copy()
+        hit = np.flatnonzero(codes)
+        source = ROWS[codes[hit]]
+        cleared[hit] = locked[hit[:,None],source % 20]
+        cleared[hit] *= (source!=20)[...,None]
+    elif full.any():
         cleared = locked.copy()
         for i in np.flatnonzero(full.any(1)):
             rows = np.flatnonzero(full[i])

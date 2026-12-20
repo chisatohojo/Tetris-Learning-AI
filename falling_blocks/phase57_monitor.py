@@ -7,6 +7,24 @@ from .phase57 import OUT, STAGES, NAMES, GIB, load
 from .evolution_monitor import resources, duration, directory_bytes
 
 
+def cpu_temperature():
+    """Read only labelled CPU sensors. ACPI thermal zones can be unrelated."""
+    import subprocess
+    query = """
+    foreach ($vendor in 'LibreHardwareMonitor','OpenHardwareMonitor') {
+        $sensor = Get-CimInstance -Namespace "root/$vendor" -ClassName Sensor -ErrorAction SilentlyContinue |
+          Where-Object { $_.SensorType -eq 'Temperature' -and $_.Name -match 'CPU Package|CPU Core' } |
+          Measure-Object -Property Value -Maximum
+        if ($sensor.Count) { $sensor.Maximum; break }
+    }"""
+    try:
+        data = subprocess.check_output(["powershell.exe","-NoProfile","-Command",query],
+                 creationflags=subprocess.CREATE_NO_WINDOW,timeout=4,stderr=subprocess.DEVNULL)
+        return f"{float(data):.0f}℃"
+    except (ValueError,OSError,subprocess.SubprocessError):
+        return "温度センサー未取得"
+
+
 def progress(state, stages=STAGES):
     bars = state.get("bars", {})
     rows = {}
@@ -15,8 +33,8 @@ def progress(state, stages=STAGES):
     for stage, bar in bars.items():
         n, size, seconds = bar["count"], bar["total"], bar["elapsed"]
         ratio = min(n/size, 1 if bar.get("complete") else .99999)
-        speed = n/seconds if seconds else 0
-        eta = (size-n)/speed if speed and not bar.get("complete") else bar["weight"]*(1-ratio)
+        speed = bar.get("actual",n)/seconds if seconds else 0
+        eta = (size-n)*seconds/n if n and seconds and not bar.get("complete") else bar["weight"]*(1-ratio)
         rows[stage] = ratio, n, size-n, speed, seconds, eta
         total += ratio*bar["weight"]
         remaining += eta
@@ -56,8 +74,9 @@ def main(output=OUT, stages=STAGES, names=NAMES, phase="5.7", units=None):
     detail = ttk.Label(body,justify="left",wraplength=930,font=("Yu Gothic UI",10))
     detail.grid(row=max(10,len(stages)+3),column=0,columnspan=8,pady=14,sticky="w")
     last = size = 0
+    cpu = ""
     def refresh():
-        nonlocal last, size
+        nonlocal last, size, cpu
         ui.after(7000,refresh)
         try:
             state = load(output/"status.json")
@@ -83,12 +102,23 @@ def main(output=OUT, stages=STAGES, names=NAMES, phase="5.7", units=None):
         h = resources()
         if time()-last > 60:
             size = directory_bytes(output)
+            if phase=="5.13":
+                cpu = cpu_temperature()
             last = time()
         text = [units or "単位　学習は追加固定、検証・S/Lはゲーム、分岐はモデル、集計は%、総合は工程数"]
         if phase=="5.12" and (e:=state.get("estimate")):
             text.append(f"開始前見積　{duration(e['seconds'])}　保存 {e['estimated_GiB']} GiB　"
                         f"追加 RAM {e['ram_GiB']:.1f} GiB　VRAM {e['vram_GiB']:.1f} GiB")
+        if phase=="5.13":
+            text.append(f"完了 {state.get('games',0)}/55   最長 {state.get('longest',0):,}固定   "
+                        f"最高 {state.get('high',0):,}点   CPU {cpu}")
+            if e:=state.get("estimate"):
+                text.append(f"全件完走時の事前見積 {duration(e['seconds'])}   保存 {e['storage']:.2f} GiB")
         for r in state.get("active",[]):
+            if phase=="5.13":
+                text.append(f"{r['factor']}   学習 {r.get('root','—')}   環境 {r['seed']}   "
+                            f"{r.get('point',0):,}固定   {r.get('lines',0):,}行   {r.get('score',0):,}点")
+                continue
             text.append(f"AS-{r['factor']}   seed {r['seed']}   {r.get('point',0):,} 固定    "
                         f"平均 {r.get('mean_lines',0):.2f} 行 / {r.get('mean_pieces',0):.1f} 固定    "
                         f"最高 {r.get('best_lines',0)} 行 / {r.get('best_pieces',0)} 固定")

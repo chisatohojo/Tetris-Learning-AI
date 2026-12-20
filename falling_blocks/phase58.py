@@ -66,7 +66,7 @@ def worker(stage, job):
 
 
 def stage_run(name,jobs,width,status,*,output=OUT,module=MODULE,locate_job=directory,
-              labels=NAMES,widths=WIDTHS,reserve=None):
+              labels=NAMES,widths=WIDTHS,reserve=None,decorate=None):
     pilot = name.startswith("pilot")
     stage = "pilot" if pilot else name
     bar = status["bars"][stage]
@@ -109,6 +109,8 @@ def stage_run(name,jobs,width,status,*,output=OUT,module=MODULE,locate_job=direc
         if pending and not state["active"]:
             key,reserve = next(iter(pending.items()))
             Status.waiting(status["waiting"],telemetry,key,reserve)
+        if decorate:
+            decorate(status,stage,jobs,current)
         save(output/"status.json",status)
 
     if not all(map(done,jobs)):
