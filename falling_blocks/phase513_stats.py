@@ -44,13 +44,13 @@ def statistics(rows):
     return stats
 
 
-def balanced(rows,keys):
+def balanced(rows,keys,limit=10000):
     fields = list(rows[0])[3+len(keys):]
     result = []
     for g,subset in groups(rows,["method",*keys]).items():
         by_root = aggregate(subset,["root"],fields)
         result.append(dict(zip(["method",*keys],g),games=len(subset),roots=len(by_root) if g[0]!="H" else None,
-                 complete=sum(r["pieces"]==10000 for r in subset) if "section" in keys else None)|
+                 complete=sum(r["pieces"]==limit for r in subset) if "section" in keys else None)|
                  {k:avg(r[k] for r in by_root) for k in fields})
     return result
 

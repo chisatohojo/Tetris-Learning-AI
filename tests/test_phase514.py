@@ -3,6 +3,9 @@ import pytest
 
 from falling_blocks.phase513_play import initial, pack, play, chunks, history, seek, replay_steps, TRACE
 from falling_blocks.phase514_replay import compare
+from falling_blocks.phase514_strategy import context, metrics, peak_recovery
+from falling_blocks.phase514_analysis import check_prefix
+from falling_blocks.phase513_stats import balanced
 
 
 def test_seven_digit_extension_and_resume(tmp_path):
@@ -41,3 +44,43 @@ def test_overlapping_extension(tmp_path):
     (tmp_path/"099000.block").touch()
     with pytest.raises(ValueError):
         chunks(tmp_path,src)
+
+
+def test_hold_and_intervals_across_boundary():
+    d = np.zeros(5,TRACE)
+    d["current"] = [2,4,3,2,8]
+    d["piece"] = [7,4,2,2,8]
+    d["frame"][:,0] = [40,0,40,0,0]
+    d["frame"][:,2] = [0,1,4,0,3]
+    d["possible"] = d["frame"][:,2]
+    held,before,gaps = context(d)
+    assert held.tolist()==[2,2,3,3,3] and gaps.tolist()==[0,0,1,0,2]
+    row = metrics(d[2:],np.zeros((3,7)),held[2:],before[2:],gaps[2:])
+    assert row["consecutive"]==.5 and row["i_retrieved"]==.5
+    assert row["points_share4"]==pytest.approx(.64) and row["share4"]==.5
+    check_prefix(row,row)
+    with pytest.raises(ValueError):
+        check_prefix(row,row|dict(score=9))
+    d["piece"][2]=3
+    with pytest.raises(ValueError):
+        context(d)
+
+
+def test_recovery_peak_and_interval_denominator():
+    x = np.zeros((102,7))
+    x[1:101,6]=17
+    x[2,2]=30
+    assert peak_recovery(x)==dict(step=3,priority=1.2,delay=99)
+    assert peak_recovery(x[:101]) is None
+    rows = [dict(method="D",root=1,seed=i,section=10,pieces=n) for i,n in enumerate([100000,456])]
+    r = balanced(rows,["section"],100000)[0]
+    assert r["complete"]==1 and r["games"]==2 and r["pieces"]==50228
+
+
+def test_hidden_stream_corruption():
+    a = initial(("B",1),10000)
+    b = initial(("B",1),10000)
+    compare(a,b)
+    b[0].engine.randomizer.rng.random()
+    with pytest.raises(ValueError):
+        compare(a,b)

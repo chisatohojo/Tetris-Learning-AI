@@ -10,21 +10,21 @@ LABEL = dict(B="MLP Binary",D="CNN Binary",H="H-B3")
 COLOR = dict(B="#265b9d",D="#008575",H="#cc562c")
 
 
-def chart(ax,rows,k,label):
+def chart(ax,rows,k,label,interval_k=10):
     for m in METHODS:
         g = [r for r in rows if r["method"]==m]
-        ax.plot([r["section"]*10 for r in g],[r[k] for r in g],"o-",ms=4,label=LABEL[m],color=COLOR[m])
+        ax.plot([r["section"]*interval_k for r in g],[r[k] for r in g],"o-",ms=4,label=LABEL[m],color=COLOR[m])
     ax.set(ylabel=label,xlabel="Interval end (thousand locks)")
 
 
-def figures(path,games,roots,curves,intervals,km,index):
+def figures(path,games,roots,curves,intervals,km,index,interval_k=10):
     fig,axes = canvas("Endurance   /   natural exits and stopped scores")
     for m in METHODS:
         s = [r for r in km if r["policy"]==m]
         axes[0].step([0]+[r["pieces"] for r in s],[1]+[r["survival"] for r in s],
                      where="post",lw=2,ls="--" if m=="H" else "-",label=LABEL[m],color=COLOR[m])
         history = groups([r for r in curves if r["method"]==m],["root","seed"])
-        grid = np.arange(101)*1000
+        grid = np.arange(10*interval_k+1)*1000
         scores = [np.interp(grid,[0]+[r["step"] for r in g],[0]+[r["score"] for r in g]) for g in history.values()]
         axes[1].plot(grid,np.mean(scores,0),label=LABEL[m],lw=2,color=COLOR[m])
     axes[0].set(ylabel="Survival probability",ylim=(-.02,1.04))
@@ -37,16 +37,16 @@ def figures(path,games,roots,curves,intervals,km,index):
     fig,axes = canvas("Observed intervals   /   partial intervals included",rows=2)
     for ax,k,label in zip(axes,("points100","lines100","skip","hold"),
                           ("Points per 100","Lines per 100","Skip rate","HOLD rate")):
-        chart(ax,intervals,k,label)
+        chart(ax,intervals,k,label,interval_k)
     axes[0].legend()
     write(path/"efficiency.png",fig)
     fig,axes = canvas("Board maintenance   /   means among observed games",rows=2)
     for ax,k,label in zip(axes,("height","holes","center_peak","asymmetry"),
                           ("Maximum height","Holes","Central four maximum","Occupancy: left minus right")):
-        chart(ax,intervals,k,label)
+        chart(ax,intervals,k,label,interval_k)
     axes[0].legend()
     write(path/"geometry.png",fig)
-    fig,axes = canvas("Clear mix by 10k interval   /   1 to 4 lines",n=3,rows=2)
+    fig,axes = canvas(f"Clear mix by {interval_k}k interval   /   1 to 4 lines",n=3,rows=2)
     for i,m in enumerate(METHODS):
         g = [r for r in intervals if r["method"]==m]
         for j,field in enumerate(("share","contribution")):
