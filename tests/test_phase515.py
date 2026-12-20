@@ -118,3 +118,52 @@ def test_event_weighting_and_signed_difference():
                discounted=1,alt_discounted=3,alive=1,alt_alive=1)
     result = reduce_pairs([row],["kind"])[0]
     assert result["actual"]==-2 and result["win"]==1 and result["q"]==-4
+
+
+def test_archive_before_decision_with_irregular_blocks(tmp_path,monkeypatch):
+    from falling_blocks import phase515_sample as sample
+    from falling_blocks.phase513_play import pack
+    from falling_blocks.phase514_replay import compare
+    from falling_blocks.phase515 import save
+    from copy import deepcopy
+    files = []
+    key,seed = ("H",0),10000
+    state = initial(key,seed)
+    snapshots = []
+    for n in (4,1,5):
+        d = np.empty(n,TRACE)
+        for r in d:
+            snapshots.append(deepcopy(state))
+            state,details = advance(state,None)
+            record(r,state,details)
+        file = tmp_path/f"{len(snapshots)}.block"
+        file.write_bytes(pack(d,state))
+        files.append(file)
+    monkeypatch.setattr(sample.base,"unpack",lambda j:(key,seed))
+    monkeypatch.setattr(sample,"OUT",tmp_path)
+    monkeypatch.setattr(sample,"chunks",lambda *args:files)
+    save(tmp_path/"pilot.json",dict(fast=True))
+    archive = sample.Archive(("H_0",seed))
+    for i,expected in enumerate(snapshots):
+        loaded,row = archive.get(i)
+        compare(loaded,expected)
+        assert row["current"]==expected[1]["current"]
+    with pytest.raises(IndexError):
+        archive.get(len(snapshots))
+
+
+def test_assignment_filters_duplicates_and_does_not_pad(tmp_path,monkeypatch):
+    from falling_blocks import phase515_design as design
+    from falling_blocks.phase515 import save
+    monkeypatch.setattr(design,"OUT",tmp_path)
+    monkeypatch.setattr(design,"directory",lambda _,job:tmp_path/f"{job[0]}-{job[1]}")
+    for job in design.jobs():
+        path = design.directory("pool",job)
+        path.mkdir()
+        data = {k:[dict(step=i,kind=k,digest=f"{job}-{k}-{i}") for i in range(21)] for k in "EDABC"}
+        data["D"] = [dict(step=1,kind="D",digest="shared")]
+        save(path/"done.json",data)
+    assigned = design.assign()
+    assert sum(r["n"] for r in assigned["counts"])==2001
+    assert len({r["digest"] for group in assigned["plans"].values() for r in group})==2001
+    assert design.assign()==assigned

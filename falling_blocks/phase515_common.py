@@ -1,11 +1,10 @@
 """Paired comparisons. A common observation is evaluated on identical representatives."""
-from collections import defaultdict
 import numpy as np
 
 from .experiment import write_csv
-from .phase513_play import read
+from .phase513_play import read,policy
 from .phase515 import FOCUS,ROOTS,directory,jobs
-from .phase515_sample import depth
+from .phase515_sample import depth,Archive,evaluate,write_part
 
 PAIR = ("id","equivalent","rho","top3","hold","uses_I","clear","same_lines","well_set",
         "height_difference","holes_difference")
@@ -122,10 +121,13 @@ def preferences(source,category,elig,outcomes):
     return rows,contrasts
 
 
-def analyze(path):
+def analyze(path,*,unique=False):
     pairs,individual,source,category,choices,elig = [],[],[],[],[],[]
     clips,observed = {},set()
     most = 0
+    digests = set()
+    index = []
+    changes = []
     for job in jobs():
         for part in range(10):
             samples = read(directory("common",job)/f"{part}.sample")
@@ -136,11 +138,33 @@ def analyze(path):
                 step = r["step"]
                 if (step-1)//100000!=part or (job,step) in observed:
                     raise ValueError("Wrong sample position")
+                if unique and r["digest"] in digests:
+                    arc = Archive(job)
+                    nets = [policy(("D",root)) for root in ROOTS]
+                    for offset in range(1,50):
+                        pos = (step-1)//1000*1000+(step-1+offset)%50
+                        other = evaluate(arc,pos,nets)
+                        if other["digest"] not in digests:
+                            break
+                    else:
+                        raise ValueError("No distinct observation in block")
+                    r = other
+                    step = r["step"]
+                    idx,p,v = matrix(r)
+                    write_part(path/f"{job[0]}-{job[1]}-{step}.sample",r)
                 observed.add((job,step))
+                digests.add(r["digest"])
                 where = dict(root=r["source"],seed=r["seed"],step=step)
                 before = depth(r["h"])>=2
                 category.append(int(before.any())*3+min(2,int(r["lines"].max())))
                 source.append(r["source"])
+                if not unique:
+                    for model,k in zip(ROOTS,idx):
+                        delta = r["post"][k]-r["h"]
+                        changes.append(dict(source=r["source"],seed=r["seed"],step=step,
+                            root=model,action=int(r["actions"][k]),lines=int(r["lines"][k]),
+                            holes=int(r["after"][k])-r["holes"],
+                            **{f"height_change_{i}":int(value) for i,value in enumerate(delta,1)}))
                 pairs.append(p)
                 individual.append(v)
                 a,b = zip(*(choice(r,idx,e) for e in (False,True)))
@@ -153,6 +177,9 @@ def analyze(path):
                     clips["split"] = where
                     most = count
                 triple = r["lines"][idx]==3
+                index.append(where|dict(digest=r["digest"],stratum=category[-1],
+                       distinct=count,focus_triple=int(triple[2]),triples=int(triple.sum()),
+                       **{f"action_{root}":int(r["actions"][idx[i]]) for i,root in enumerate(ROOTS)}))
                 if triple[2] and triple.sum()==1:
                     clips.setdefault("triple",where)
                 if (r["lines"][idx]==4).any():
@@ -164,8 +191,11 @@ def analyze(path):
                     if a[0][col] and b[0][:,col,0].any() and b[0][:,col,1].any():
                         clips.setdefault("well-split",where)
     source,category = np.array(source),np.array(category)
-    if len(source)!=10000:
+    if len(source)!=10000 or (unique and len(digests)!=10000):
         raise ValueError("Incomplete common set")
+    write_csv(path/"panel.csv",index)
+    if changes:
+        write_csv(path/"height-changes.csv",changes)
     matrices,models = summaries(source,category,np.array(pairs),np.array(individual),
                                category%3!=0,category>=3)
     rows,deltas = preferences(source,category,np.array(elig),np.array(choices))
