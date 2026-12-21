@@ -100,7 +100,7 @@ def nominate(samples,relay,swaps):
         if s!=triple and m==triple and r["diff_score"]>0:
             offer("improved",r,r["diff_score"],[s,m])
         if m==four and r["hit4"]:
-            offer("four",r,(r["kind"]=="E",r["n4"],r["score"]),[four if s!=four else triple,m])
+            offer("four",r,(r["kind"]=="E",r["n4"],r["score"]),[s if s!=four else triple,m])
         if ((r["kind"]=="D" and r["diff_hit3"]<0) or (r["kind"]=="E" and r["diff_hit4"]<0)):
             offer("interrupted",r,-r["diff_score"],[s,m])
     for r in swaps:
@@ -142,17 +142,21 @@ def replay(state,trace,models,source,receiver,duration,fast,horizon):
                 lines=trace["lines"].tolist(),points=int((10*trace["lines"][:horizon].astype(int)**2).sum()))
 
 
-def examples(path,samples,relay,swaps):
+def examples(path,samples,relay,swaps,only=None):
     dest = path/"examples"
     dest.mkdir(exist_ok=True)
     result = []
     best = nominate(samples,relay,swaps)
     models = {r:policy(("D",r)) for r in ROOTS}
     for label in ("prepared-triple","improved","four","interrupted","split","sequence"):
+        if only and label!=only:
+            continue
         if label not in best:
             result.append(dict(label=label,source=None,seed=None,step=None,kind=None,horizon=None,paths=0))
             continue
         _,r,who = best[label]
+        if len(who)!=len(set(who)):
+            raise ValueError("Duplicate comparison controller")
         s,i = r["source"],r["step"]
         job = (f"D_{s}",r["seed"])
         arc = Archive(job)
@@ -193,6 +197,8 @@ def examples(path,samples,relay,swaps):
             else:
                 ax.set_title(f"Start\n{info['score']:,} pts",fontsize=10)
         write(dest/f"{label}.png",fig)
-        save(path/"progress.json",dict(count=80+len(result)*3,root=s))
-    write_csv(path/"examples.csv",result)
+        if not only:
+            save(path/"progress.json",dict(count=80+len(result)*3,root=s))
+    if not only:
+        write_csv(path/"examples.csv",result)
     return sum(r["paths"] for r in result)

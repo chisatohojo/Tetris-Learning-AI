@@ -2,6 +2,26 @@
 
 落ち物パズルで、AIが試行錯誤を通じて獲得する配置戦略を比較する研究プロジェクトです。Phase 0 でゲーム環境と記録を整備し、Phase 1 で5つのベースラインと共通評価ランナーを追加しました。
 
+## Phase 5.16　モデルを交代して複数手の準備を検証
+
+454643389が作った3行準備候補から20固定以内に3行を消した割合は本人76%、他4モデル平均37.75%でした。一方、別のモデルの盤面を454643389が引き継いで500固定操作すると、元のモデルが続けた場合より平均563.90点高くなりました。既存の5環境で条件別に抽出した比較です。
+
+[研究レポート](docs/phase516-report.md) · [事前プロトコル](docs/phase516-protocol.md) · [Tスピン研究設計](docs/tspin-research-design.md)
+
+信頼できるローカルのPhase 5.12最終モデル、5.13〜5.14の履歴と復元状態、5.15の共通局面と集計、既存CPU版PyTorch環境を使用します。これらと新規の `artifacts/phase516/` はGit管理外です。追加学習は行いません。
+
+```powershell
+# 開始・再開。GUIは自動表示。閉じた場合は引数 monitor で再表示
+.\.venv\Scripts\python.exe -m falling_blocks.phase516
+# 主分析完了後の補足集計と初回の表出力
+.\.venv\Scripts\python.exe -m falling_blocks.phase516_holes
+.\.venv\Scripts\python.exe -m falling_blocks.phase516_report --export
+# この実験の保存済み集計と全表の照合
+.\.venv\Scripts\python.exe -m falling_blocks.phase516_report
+```
+
+主な出力は `analysis/relay-matrix.csv`、`analysis/swap-matrix.csv`、`analysis/trend.csv`、`analysis/examples/`。処理時間と容量の表は実行ごとに変わります。
+
 ## Phase 5.15　同一盤面で比較するCNN-Binaryの配置戦略
 
 5モデル・25ゲーム・2,500万固定を再分析し、共通1万局面と1手だけ変更した2,500組を比較しました。全モデルが3行消去可能なときに3行を選びました。454643389はその機会が千固定当たり46.55回あり、他の4モデルの13.03〜17.91回を上回りました。5列目の井戸を残しやすい一方、1手だけ維持を選ぶことによる得点改善は同モデルで確認できませんでした。

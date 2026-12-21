@@ -147,3 +147,18 @@ def test_three_corner_shape_and_inaccessible_pocket():
     board[2,-4,4]=1
     count,drop = pockets(board)
     assert count[0]==0 and count[1]>0 and drop[1]>0 and count[2]>drop[2]
+
+
+def test_hole_exposure_excludes_current_clear_and_censored_run():
+    from falling_blocks.phase516_holes import describe
+    w = np.zeros((24,10),int)
+    w[20,0]=4
+    holes = np.zeros(24,int)
+    holes[0:2]=1
+    holes[20:]=2
+    lines = np.zeros(24,int)
+    lines[20]=4
+    row = describe(holes,w,lines)
+    assert row["duration"]==2 and row["censored"]==1
+    assert row["share_near4"]==.2 and row["share_deep"]==.2
+    assert row["outside_both"]==2
