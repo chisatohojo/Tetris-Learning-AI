@@ -1,0 +1,152 @@
+{
+  "base": "c0efea5dc4b590e44087e2e054e0637c1131858c",
+  "environment": "phase0-v1",
+  "upstream": "0.3.1",
+  "mode": "B",
+  "models": {
+    "D726215_900000": {
+      "root": 726215,
+      "point": 900000,
+      "file": "artifacts/phase512/training/D-726215/models/0900000.pt",
+      "sha256": "b3b8a95773f3c87c8f7b854cf4b65942071c305d973f9cd804f8d766d938c818",
+      "roles": [
+        "selected"
+      ]
+    },
+    "D726215_1000000": {
+      "root": 726215,
+      "point": 1000000,
+      "file": "artifacts/phase512/training/D-726215/models/1000000.pt",
+      "sha256": "a1e1763e2fefaba7f5581430581e62c7601743ea2095fb6bbb3b3bb580d82139",
+      "roles": [
+        "final"
+      ]
+    },
+    "D170902193_1000000": {
+      "root": 170902193,
+      "point": 1000000,
+      "file": "artifacts/phase512/training/D-170902193/models/1000000.pt",
+      "sha256": "2f9ad49075fab53fe7cea95c0e4c0e7184aff4f4e7cf27e7a96c761d9fb5d48d",
+      "roles": [
+        "final",
+        "selected"
+      ]
+    },
+    "D454643389_1000000": {
+      "root": 454643389,
+      "point": 1000000,
+      "file": "artifacts/phase512/training/D-454643389/models/1000000.pt",
+      "sha256": "938d823a70bd21e1eeec1f935251db93da11cad5c3cf210bd39564a79e32dbab",
+      "roles": [
+        "final",
+        "selected"
+      ]
+    },
+    "D981238613_1000000": {
+      "root": 981238613,
+      "point": 1000000,
+      "file": "artifacts/phase512/training/D-981238613/models/1000000.pt",
+      "sha256": "bca12aca7aaf89b2f936d10f380816aa4b476bb164d694264d655474bd2de8a8",
+      "roles": [
+        "final",
+        "selected"
+      ]
+    },
+    "D1742201237_900000": {
+      "root": 1742201237,
+      "point": 900000,
+      "file": "artifacts/phase512/training/D-1742201237/models/0900000.pt",
+      "sha256": "be9ec22fead24a1d2d072d0b05089d0a4f1b2e34cbf94f277b753ea085f2dbd8",
+      "roles": [
+        "selected"
+      ]
+    },
+    "D1742201237_1000000": {
+      "root": 1742201237,
+      "point": 1000000,
+      "file": "artifacts/phase512/training/D-1742201237/models/1000000.pt",
+      "sha256": "2236d4a7d805d6d765d6a228fb97f6876689b23a08e7705b1f81bebb1f5df617",
+      "roles": [
+        "final"
+      ]
+    }
+  },
+  "selection_sha256": "19b252d2f4fb650b19f66c818fb67cfc8155fed3942e37342be4c44334e3c5ef",
+  "nn": {
+    "source": "512-D / 517-A",
+    "architecture": "CNN-Binary",
+    "policy": "P0",
+    "gamma": 0.995,
+    "reward": [
+      1,
+      11,
+      41,
+      91,
+      161
+    ],
+    "tie": "min representative id",
+    "td_steps": 1
+  },
+  "h_b3": {
+    "source": "phase1-formal",
+    "coefficients": [
+      -0.510066,
+      0.760666,
+      -0.35663,
+      -0.184483
+    ],
+    "policy_rng": "default_rng(SeedSequence([143739,4,seed]).generate_state(1,uint64)[0])"
+  },
+  "splits": {
+    "S": [
+      30000,
+      30199,
+      1000
+    ],
+    "L": [
+      30000,
+      30049,
+      10000
+    ]
+  },
+  "score": [
+    0,
+    10,
+    40,
+    90,
+    160
+  ],
+  "primary": "final L mean game points100, environment then root",
+  "bootstrap": {
+    "seed": 601,
+    "repeats": 10000,
+    "level": 0.95,
+    "paired_axes": [
+      "environment",
+      "root"
+    ]
+  },
+  "representatives": [
+    "median points100 per model L",
+    "max score L",
+    "first natural end per model L"
+  ],
+  "secondary": [
+    "pieces",
+    "reach1000",
+    "reach10000",
+    "top_out",
+    "score",
+    "lines",
+    "lines100",
+    "shares",
+    "contributions",
+    "height",
+    "center",
+    "holes",
+    "danger",
+    "hold",
+    "skip"
+  ],
+  "protocol_sha256": "a6639fa76f1ea12f69fae38fa1c72300237ad3ea3593195430ff0e55ea95473a"
+}
