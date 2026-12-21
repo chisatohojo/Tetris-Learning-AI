@@ -18,6 +18,20 @@ def config(m):
     return dict(setup_model("D",False),line_rewards=list(LINE_TOTALS[m]),batch_size=128)
 
 
+def test_slope_audit_matches_autograd():
+    from falling_blocks.phase517_audit import compare_errors
+    base = torch.tensor([0.,.5,1.,2.,-2.,-2.,10.])
+    other = torch.tensor([0.,.7,11.,32.,-1.,2.,170.])
+    def gradient(target):
+        pred = torch.zeros_like(target,requires_grad=True)
+        torch.nn.functional.smooth_l1_loss(pred,target,reduction="sum").backward()
+        return pred.grad
+    row = compare_errors(base.numpy(),other.numpy())
+    assert row["changed"]==6 and row["saturated"]==3
+    assert row["derivative_changes"]==int((gradient(base)!=gradient(other)).sum())==2
+    assert compare_errors(base.numpy(),base.numpy())["min_original"] is None
+
+
 def test_selection():
     r = dict(point=5,pieces=990,reach=.95,points100=720,score=7140)
     other = dict(r,point=1,reach=.94,points100=999)

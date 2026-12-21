@@ -2,6 +2,27 @@
 
 落ち物パズルで、AIが試行錯誤を通じて獲得する配置戦略を比較する研究プロジェクトです。Phase 0 でゲーム環境と記録を整備し、Phase 1 で5つのベースラインと共通評価ランナーを追加しました。
 
+## Phase 5.17　複数行消去の学習報酬と得点効率
+
+第一期の追加学習を完了しました。CNN-Binaryの3行・4行報酬を変更しても、最終P0の正式Lは全条件で **839.93点/100固定**、1万固定到達率100%でした。5学習seedすべてで対応する16保存点の重みが一致しました。学習報酬や損失に差が出ても更新に影響しにくかった理由を、保存済みのTD誤差から調べました。
+
+[研究レポート](docs/phase517-report.md) · [事前プロトコル](docs/phase517-protocol.md)
+
+Windowsの既存研究環境で、Phase 5.12のDのモデル、訓練記録、検証・正式評価データを使用します。ローカル出力は `artifacts/phase517/` です。モデル・履歴・評価データはリポジトリに含まれません。
+
+```powershell
+# 一括実行または中断再開。完了済みなら再実行しない
+.\.venv\Scripts\python.exe -m falling_blocks.phase517
+# 進捗画面のみ再表示
+.\.venv\Scripts\python.exe -m falling_blocks.phase517 monitor
+# 完了後の保存点・TD誤差監査とレポート用CSV生成
+.\.venv\Scripts\python.exe -m falling_blocks.phase517_audit
+.\.venv\Scripts\python.exe -m falling_blocks.phase517_report --export
+# 保存済みのCSVから各表を照合
+.\.venv\Scripts\python.exe -m falling_blocks.phase517_report
+.\.venv\Scripts\python.exe -m pytest -q
+```
+
 ## Phase 5.16　モデルを交代して複数手の準備を検証
 
 454643389が作った3行準備候補から20固定以内に3行を消した割合は本人76%、他4モデル平均37.75%でした。一方、別のモデルの盤面を454643389が引き継いで500固定操作すると、元のモデルが続けた場合より平均563.90点高くなりました。既存の5環境で条件別に抽出した比較です。

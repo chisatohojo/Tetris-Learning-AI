@@ -100,6 +100,9 @@ def estimate():
 
 def run(status,stage,tasks,workers=8):
     peak = Headroom(2*GIB,5*GIB,2*GIB) if stage=="training" else None
+    if stage=="analysis":
+        # Only CSV summaries and figures. Full per-lock traces stay on disk.
+        peak = Headroom(GIB,3*GIB,0)
     def rate(state,name,group,active):
         # Use observed post-warmup throughput (including saves) for future locks.
         if name=="training":
@@ -117,7 +120,8 @@ def run(status,stage,tasks,workers=8):
                     continue
             if best:
                 bar = state["bars"][name]
-                bar["actual"]=bar["elapsed"]*len(best)/sum(best)
+                bar["eta_rate"]=len(best)/sum(best)
+                bar["actual"]=bar["elapsed"]*bar["eta_rate"]
     stage_run(stage,tasks,workers,status,output=OUT,module=MODULE,locate_job=directory,
               labels=NAMES,reserve=peak,decorate=rate)
 
