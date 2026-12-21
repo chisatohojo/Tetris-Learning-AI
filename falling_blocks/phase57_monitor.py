@@ -119,9 +119,12 @@ def main(output=OUT, stages=STAGES, names=NAMES, phase="5.7", units=None):
             b = state["finished"]
             text.append(f"完了 B {b['B']}/25    D {b['D']}/25    H-B3 {b['H']}/5    "
                         f"自然終了 {state['natural']} 件    CPU {cpu}")
-        if phase in ("5.15","5.16") and (trial:=state.get("estimate")):
+        if phase in ("5.15","5.16","6") and (trial:=state.get("estimate")):
             text.append(f"CPU 最大{trial['width']}並列   パイロット {trial['rate']:.0f}固定/秒   {cpu}")
         for r in state.get("active",[]):
+            if phase=="6":
+                text.append(f"処理中 {r['factor']}   環境 {r.get('point','—')}    完了 {r.get('count',0):,}")
+                continue
             if phase in ("5.15","5.16"):
                 text.append(f"学習 {r.get('root','—')}    環境 {r['seed']}     処理済 {r['count']:,}")
                 continue

@@ -52,6 +52,8 @@ def manifest():
 
 
 def scan():
+    if (OUT/"prior.json").exists():
+        raise FileExistsError("Keep the original pre-evaluation audit")
     fields = {"seed","env_seed","environment_seed","episode_seed","game_seed","env","environment"}
     pattern = re.compile(rb'"(?:'+b"|".join(x.encode() for x in sorted(fields))+rb')"\s*:\s*"?30[01]\d\d\b')
     value = re.compile(rb'\b30[01]\d\d\b')

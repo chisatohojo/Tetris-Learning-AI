@@ -2,6 +2,27 @@
 
 落ち物パズルで、AIが試行錯誤を通じて獲得する配置戦略を比較する研究プロジェクトです。Phase 0 でゲーム環境と記録を整備し、Phase 1 で5つのベースラインと共通評価ランナーを追加しました。
 
+## Phase 6　第一期最終独立評価
+
+未使用だった200環境で、学習済みCNN-BinaryとH-B3を比較しました。独立Lの主指標は最終モデル **839.29点/100固定**、H-B3 **439.75点/100固定** でした。両方式とも全件が1万固定に到達しました。上限以降の生存時間は未観測です。
+
+[第一期最終報告書](docs/season1-final-report.md) · [事前プロトコル](docs/phase6-protocol.md) · [モデルと評価条件](docs/phase6-manifest.json) · [素材索引](docs/season1-video-materials.md)
+
+Phase 6で独立評価用の予約seedを使用しました。今後この集合を未使用の評価集合として扱えません。評価結果によるモデルや係数の変更は行っていません。
+
+### ローカルでの照合
+
+Windows x64の既存研究環境と、Git管理外の信頼できる `artifacts/` が必要です。Phase 1、5.12〜5.17の保存済みモデル・行動・選択情報、CPU版PyTorchと第一期の集計データを参照します。公開ソースだけではモデルや履歴を復元できません。
+
+```powershell
+$py = '.\.venv\Scripts\python.exe'
+& $py -m falling_blocks.phase6_report
+& $py -m falling_blocks.phase6_materials split
+& $py -m pytest -q
+```
+
+新しい実験は不要です。既存の監督記録からの障害復旧は `& $py -m falling_blocks.phase6`、GUIの再表示は末尾に `monitor` を追加します。完了済みの評価は再実行しません。開始前に使った履歴監査・学習台帳・リプレイ棚卸しは順に `phase6_freeze`、`phase6_scale`、`phase6_census` です。初回の事前監査結果を保護しています。統計と図表は `artifacts/phase6/analysis/` と `artifacts/phase6/season/` にあります。
+
 ## Phase 5.17　複数行消去の学習報酬と得点効率
 
 第一期の追加学習を完了しました。CNN-Binaryの3行・4行報酬を変更しても、最終P0の正式Lは全条件で **839.93点/100固定**、1万固定到達率100%でした。5学習seedすべてで対応する16保存点の重みが一致しました。学習報酬や損失に差が出ても更新に影響しにくかった理由を、保存済みのTD誤差から調べました。

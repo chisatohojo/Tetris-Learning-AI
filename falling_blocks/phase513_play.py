@@ -136,9 +136,9 @@ def snapshot(path,state):
           score=info["score"],lines=info["lines"]))
 
 
-def play(path,key,seed,net,fast,cap=CAP,source=None):
+def play(path,key,seed,net,fast,cap=CAP,source=None,*,initialize=initial,pause_file=None):
     files = chunks(path,source)
-    state = read(files[-1])[1] if files else initial(key,seed)
+    state = read(files[-1])[1] if files else initialize(key,seed)
     if files and state[2]["placed"]!=int(files[-1].stem):
         raise ValueError("Checkpoint offset mismatch")
     while state[2]["placed"]<cap and not state[2]["end_reason"]:
@@ -150,7 +150,7 @@ def play(path,key,seed,net,fast,cap=CAP,source=None):
             record(r,state,detail)
             if state[2]["end_reason"]:
                 break
-            if i%128==0 and (path/"pause.request").exists():
+            if i%128==0 and (pause_file or path/"pause.request").exists():
                 pause = True
                 break
         n = state[2]["placed"]
