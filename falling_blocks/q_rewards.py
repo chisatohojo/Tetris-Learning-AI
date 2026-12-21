@@ -2,6 +2,18 @@
 
 import numpy as np
 
+LINE_TOTALS = {"A": (1, 11, 41, 91, 161), "B": (1, 11, 41, 121, 241),
+               "C": (1, 11, 41, 91, 321)}
+
+
+def line_lut(totals):
+    """Game delta -> training total. Only game points are ever byte-sized."""
+    if tuple(totals) not in LINE_TOTALS.values():
+        raise ValueError("Unknown line rewards")
+    lut = np.full(161, np.nan, dtype=np.float32)
+    lut[[0, 10, 40, 90, 160]] = totals
+    return lut
+
 # Each transition retains actual episode score, game delta and separate learning terms.
 RECORD = np.dtype([("score", "<i4"), ("delta", "u1"), ("survival", "<f4"),
                    ("shaping", "<f4"), ("total", "<f4"), ("terminal", "?"), ("truncated", "?")])
@@ -45,6 +57,10 @@ def resume_file(stack, path, length):
 class Journal:
     def __init__(self, stack, folder, counters, config, workers):
         self.spec = config["reward_experiment"]
+        self.lut = line_lut(config["line_rewards"]) if "line_rewards" in config else None
+        if self.lut is not None and (config.get("afterstate")!="D" or self.spec!=recipe("E")
+                                     or "after_td" in config):
+            raise ValueError("Line rewards require AS-D one-step")
         if self.spec != recipe(self.spec["factor"]):
             raise ValueError("Unexpected reward coefficients")
         self.gamma = config["conditions"]["DQN-C"][1]
@@ -60,6 +76,10 @@ class Journal:
         # Lane.step enforces exactly one lock per transition, including top-out.
         rows, future = components(self.spec, self.gamma, self.previous[:len(delta)], stats, delta,
                                   terminal, truncated, 1)
+        if self.lut is not None:
+            rows["total"] = self.lut[rows["delta"]]
+            if not np.array_equal(rows["delta"], delta) or not np.isfinite(rows["total"]).all():
+                raise ValueError("Invalid game points")
         self.previous[:len(delta)] = future.tolist()
         self.transitions.write(rows.tobytes())
         return rows["total"].copy()

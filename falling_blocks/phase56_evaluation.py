@@ -11,6 +11,7 @@ import numpy as np
 import torch
 
 from .after_learning import value_network, reward_spec
+from .q_rewards import line_lut
 from .afterstate import options, best
 from .atomic import replace as publish
 from .evaluation import jobs_for, run_episode
@@ -32,18 +33,21 @@ class Policy:
         self.trace = None
         self.net = None
         self.alpha = 0
+        self.lut = None
         if file is not None:
             model = torch.load(file, map_location="cpu", weights_only=True)
             config = model["metadata"]["config"]
             factor = config["afterstate"]
             self.extended = factor in ("C", "D")
             self.alpha = reward_spec(factor)["alpha"]
+            if "line_rewards" in config:
+                self.lut = line_lut(config["line_rewards"])
             self.net = value_network(config).eval()
             self.net.load_state_dict(model["online"])
 
     @torch.inference_mode()
     def score(self, c):
-        r = c.score.astype(np.float32) + self.alpha
+        r = self.lut[c.score] if self.lut is not None else c.score.astype(np.float32) + self.alpha
         v = np.zeros(len(r), np.float32)
         if self.net is not None:
             v = self.net(torch.from_numpy(c.inputs(self.extended))).numpy()

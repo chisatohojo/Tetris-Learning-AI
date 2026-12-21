@@ -7,7 +7,7 @@ from torch import nn
 
 from .afterstate import HEADER, LIMIT, ROWS, SCORES, WIDTH
 from .q_learning import Replay, Learner, network_inputs
-from .q_rewards import recipe
+from .q_rewards import recipe, line_lut
 
 
 def reward_spec(factor):
@@ -84,9 +84,11 @@ def backup(q, done):
 
 
 class Decoder:
-    def __init__(self, factor, device):
+    def __init__(self, factor, device, totals=None):
         self.maps = torch.as_tensor(ROWS, device=device)
         self.rewards = torch.as_tensor(SCORES, device=device).float() + reward_spec(factor)["alpha"]
+        if totals is not None:
+            self.rewards = torch.as_tensor(line_lut(totals)[SCORES], device=device)
         self.extended = factor in ("C", "D")
 
     def expand(self, batch):
@@ -120,7 +122,7 @@ class ValueLearner(Learner):
         super().__init__(*args)
         if self.config.get("reward_experiment") != reward_spec(self.config["afterstate"]):
             raise ValueError("Inconsistent reward accounting")
-        self.decoder = Decoder(self.config["afterstate"], self.device)
+        self.decoder = Decoder(self.config["afterstate"], self.device, self.config.get("line_rewards"))
         self.generation_s = self.inference_s = self.update_s = 0.
         self.samples = []
         self.decisions = self.candidates = 0

@@ -34,7 +34,7 @@ def progress(state, stages=STAGES):
         n, size, seconds = bar["count"], bar["total"], bar["elapsed"]
         ratio = min(n/size, 1 if bar.get("complete") else .99999)
         speed = bar.get("actual",n)/seconds if seconds else 0
-        eta = (size-n)*seconds/n if n and seconds and not bar.get("complete") else bar["weight"]*(1-ratio)
+        eta = (size-n)/speed if n and speed and not bar.get("complete") else bar["weight"]*(1-ratio)
         rows[stage] = ratio, n, size-n, speed, seconds, eta
         total += ratio*bar["weight"]
         remaining += eta
@@ -106,7 +106,7 @@ def main(output=OUT, stages=STAGES, names=NAMES, phase="5.7", units=None):
                 cpu = cpu_temperature()
             last = time()
         text = [units or "単位　学習は追加固定、検証・S/Lはゲーム、分岐はモデル、集計は%、総合は工程数"]
-        if phase=="5.12" and (e:=state.get("estimate")):
+        if phase in ("5.12","5.17") and (e:=state.get("estimate")):
             text.append(f"開始前見積　{duration(e['seconds'])}　保存 {e['estimated_GiB']} GiB　"
                         f"追加 RAM {e['ram_GiB']:.1f} GiB　VRAM {e['vram_GiB']:.1f} GiB")
         if phase=="5.13":
