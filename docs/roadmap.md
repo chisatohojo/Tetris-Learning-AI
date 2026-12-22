@@ -34,7 +34,7 @@
 | 5.16 | [完了。複数手の消去準備、全25組の交代と8方向の一時交代、深井戸と空洞を分析](phase516-report.md) · [回転研究の設計](tspin-research-design.md) |
 | 5.17 | [完了。CNN-Binaryの複数行消去報酬を変更しても全5seedの保存重みと最終得点効率が一致。第一期の追加学習を終了](phase517-report.md) |
 | 6 | [第一期完了。凍結した7モデルとH-B3を独立評価。最終P0のLは839.29点/100固定、H-B3は439.75点](season1-final-report.md) · [研究素材一覧](season1-video-materials.md) |
-| 7 | 学習経過の可視化と1920×1080・60fpsの動画出力 |
+| 7 | [完了。保存済みリプレイの映像化、1・2・3・5画面比較、110秒の1080p60試作と品質検証](phase7-production.md) |
 | 8 | YouTube向け研究動画、使用素材・表題・クレジットの確認 |
 
 Phase 2 はPhase 0のスコア増分と生のType B観測を使い、DQN・DDQNで固定ピース数、更新回数、ネットワーク規模を揃える。以後の比較では複数学習seedを使う。等価ID単位の探索や観測方式は独立した条件として比較し、モデル選択に検証seedを使う。 [Phase 2 学習・評価プロトコル](phase2-protocol.md) · [Phase 2 評価結果](phase2-report.md)

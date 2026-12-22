@@ -66,3 +66,11 @@ fonttoolsの追加帰属はwheelの `LICENSE.external` に、Matplotlibのフォ
 ## Phase 3 NEAT
 
 CodeReclaimersの `neat-python` 2.0.0 はBSD-3-Clause。Python 3.10 x64で公式wheelを使用し、wheelは配布対象外とする。再配布時は同梱の著作権表示、ライセンス条件、免責条項を維持する。 [neat-python v2.0.0 LICENSE](https://github.com/CodeReclaimers/neat-python/blob/v2.0.0/LICENSE) · [PyPI 2.0.0](https://pypi.org/project/neat-python/2.0.0/)
+
+## Phase 7 映像制作環境
+
+制作環境のwheelメタデータで確認したもの。imageio-ffmpeg 0.8.2 は BSD-2-Clause、PyAV 17.1.0 は BSD-3-Clause、Playwright 1.55.0 は Apache-2.0。関連依存は greenlet（MIT AND PSF-2.0）、pyee（MIT）、typing-extensions（PSF-2.0）。
+
+imageio-ffmpeg に同梱された FFmpeg 9.0.2 の実行ファイルは `-L` で GNU GPL、ビルド構成で `--enable-gpl --enable-version3` を確認。映像は libx264、音声は AAC を使用。ライブラリと同梱バイナリの条件を分けて管理する。これらのツール、PyAV同梱ライブラリ、ブラウザ、Windowsの Noto Sans JP・Bahnschrift のフォントファイルはリポジトリに含めない。
+
+盤面・図表は自作描画、試作音楽と効果音は `film_audio.py` で波形から合成。外部の楽曲、ゲーム画像・ロゴや録音の引用はない。ゲーム環境の帰属は上記を参照。

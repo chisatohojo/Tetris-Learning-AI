@@ -1,0 +1,347 @@
+{
+  "fps": 60,
+  "language": "ja",
+  "audio": {
+    "music": 0.7,
+    "effects": 0.65,
+    "narration": 1,
+    "original": true,
+    "clips": []
+  },
+  "scenes": [
+    {
+      "chapter": "01",
+      "title": "100万固定の終盤",
+      "frames": 600,
+      "style": "hero",
+      "tracks": [
+        {
+          "id": "million",
+          "start": 999981,
+          "end": 1000000
+        }
+      ],
+      "captions": [
+        {
+          "at": 0,
+          "ja": "このAIは、100万個積んでも終わらなかった。",
+          "en": "A million pieces. This AI was still playing."
+        },
+        {
+          "at": 330,
+          "ja": "最後の20個を、保存した行動から再生しています。",
+          "en": "These are its last 20 placements, replayed from the archive."
+        }
+      ],
+      "rows": 10,
+      "tail": 70
+    },
+    {
+      "chapter": "02",
+      "title": "学習前の盤面",
+      "frames": 900,
+      "style": "early",
+      "tracks": [
+        {
+          "id": "R-A",
+          "start": 1,
+          "end": 50,
+          "title": "ランダム操作",
+          "color": "#FF897A"
+        },
+        {
+          "id": "R-B",
+          "start": 1,
+          "end": 21,
+          "title": "ランダム配置",
+          "color": "#F8BD68"
+        },
+        {
+          "id": "DQN-0",
+          "start": 1,
+          "end": 12,
+          "title": "未学習 DQN",
+          "color": "#74CDFC"
+        }
+      ],
+      "captions": [
+        {
+          "at": 0,
+          "ja": "左は操作を、中央は置き場所をランダムに選びます。",
+          "en": "Left: random controls. Center: random placements."
+        },
+        {
+          "at": 300,
+          "ja": "右は学習前のAI。下に空洞が残り、ブロックが積み上がります。",
+          "en": "On the right, an untrained AI leaves holes beneath its blocks."
+        },
+        {
+          "at": 660,
+          "ja": "この3ゲームでは、どれも1行も消せませんでした。",
+          "en": "None of these three games cleared a single line."
+        }
+      ],
+      "tail": 88,
+      "holes": true
+    },
+    {
+      "chapter": "03",
+      "title": "同じAIの学習過程",
+      "frames": 900,
+      "style": "growth",
+      "tracks": [
+        {
+          "id": "CNN-0",
+          "start": 1,
+          "end": 31,
+          "title": "学習前",
+          "color": "#FC947D"
+        },
+        {
+          "id": "CNN-500000",
+          "start": 1,
+          "end": 48,
+          "title": "50万固定",
+          "color": "#FFD07D"
+        },
+        {
+          "id": "CNN-1000000",
+          "start": 1,
+          "end": 48,
+          "title": "100万固定",
+          "color": "#5CE1EB"
+        }
+      ],
+      "captions": [
+        {
+          "at": 0,
+          "ja": "同じピース列で、学習量の違いを比べます。",
+          "en": "Three checkpoints start with the same piece sequence."
+        },
+        {
+          "at": 300,
+          "ja": "置いた後の盤面を予測し、次に得られる価値を比べます。",
+          "en": "The AI compares future value across possible placements."
+        },
+        {
+          "at": 600,
+          "ja": "学習前は31個で終了。学習後は低い盤面を保っています。",
+          "en": "The untrained run ends at 31. The trained boards stay low."
+        }
+      ],
+      "sync": true,
+      "curve": true
+    },
+    {
+      "chapter": "04",
+      "title": "消し方で変わる得点",
+      "frames": 780,
+      "style": "duo",
+      "tracks": [
+        {
+          "id": "H-B3",
+          "start": 1,
+          "end": 52,
+          "title": "手設計  H-B3",
+          "color": "#7FB6FF"
+        },
+        {
+          "id": "D454643389_1000000-median",
+          "start": 1,
+          "end": 52,
+          "title": "CNN-Binary",
+          "color": "#FFB760"
+        }
+      ],
+      "captions": [
+        {
+          "at": 0,
+          "ja": "左は手設計のAI。右は学習したAIの一例です。",
+          "en": "A hand-coded policy on the left, a learned policy on the right."
+        },
+        {
+          "at": 270,
+          "ja": "1行ずつ2回消すと20点。2行まとめると40点。",
+          "en": "Two singles score 20. A double scores 40."
+        },
+        {
+          "at": 540,
+          "ja": "同じ行数でも、まとめて消すほど得点は伸びます。",
+          "en": "Clearing several lines together pays more."
+        }
+      ],
+      "rows": 10,
+      "sync": true
+    },
+    {
+      "chapter": "04",
+      "title": "独立評価での得点効率",
+      "frames": 420,
+      "style": "chart",
+      "tracks": [],
+      "captions": [
+        {
+          "at": 0,
+          "ja": "1万個ずつ積んだ独立評価で、消した行数はほぼ同じ。",
+          "en": "Both cleared nearly the same number of lines over 10,000 placements."
+        },
+        {
+          "at": 216,
+          "ja": "100個当たりの実得点は、学習したAIが約1.91倍でした。",
+          "en": "The trained AI earned about 1.91 times as many points per 100 pieces."
+        }
+      ]
+    },
+    {
+      "chapter": "05",
+      "title": "五つ子に同じ盤面を渡す",
+      "frames": 240,
+      "style": "question",
+      "tracks": [
+        {
+          "id": "split",
+          "receiver": 726215
+        }
+      ],
+      "captions": [
+        {
+          "at": 0,
+          "ja": "今の棒を使うか、保留中の正方形に替えるか。",
+          "en": "Play the long piece, or swap it for the square in hold?"
+        }
+      ],
+      "rows": 10,
+      "still": "before"
+    },
+    {
+      "chapter": "05",
+      "title": "同じ局面、五つの答え",
+      "frames": 960,
+      "style": "split",
+      "tracks": [
+        {
+          "id": "split",
+          "receiver": 726215
+        },
+        {
+          "id": "split",
+          "receiver": 170902193
+        },
+        {
+          "id": "split",
+          "receiver": 454643389
+        },
+        {
+          "id": "split",
+          "receiver": 981238613
+        },
+        {
+          "id": "split",
+          "receiver": 1742201237
+        }
+      ],
+      "captions": [
+        {
+          "at": 0,
+          "ja": "学習条件は同じ。乱数の種を変えて育てた5モデルです。",
+          "en": "Same training rules, five different random seeds."
+        },
+        {
+          "at": 240,
+          "ja": "3モデルは棒を縦に。選んだ列はそれぞれ違います。",
+          "en": "Three models chose a vertical bar, each in a different column."
+        },
+        {
+          "at": 480,
+          "ja": "残る2モデルは正方形に交換し、左端と中央に置きました。",
+          "en": "Two swapped in the square, placing it on the left or in the middle."
+        },
+        {
+          "at": 720,
+          "ja": "Q値は各モデル内の予測値。実際の得点とは区別します。",
+          "en": "Q ranks choices within each model. It is not the game score."
+        }
+      ],
+      "rows": 9,
+      "sync": true
+    },
+    {
+      "chapter": "06",
+      "title": "トリプルちゃんの3行消去",
+      "frames": 600,
+      "style": "strategy",
+      "tracks": [
+        {
+          "id": "prepared-triple",
+          "start": 747377,
+          "end": 747387,
+          "receiver": 454643389
+        }
+      ],
+      "captions": [
+        {
+          "at": 0,
+          "ja": "消せる行を見送りながら、盤面を積み上げます。",
+          "en": "The model passes up clears while building its board."
+        },
+        {
+          "at": 336,
+          "ja": "空けておいた5列目に棒を入れて、3行を一度に。",
+          "en": "A vertical bar in column five clears three lines at once."
+        }
+      ],
+      "rows": 11,
+      "well": true,
+      "slow": 3,
+      "tail": 55
+    },
+    {
+      "chapter": "06",
+      "title": "テトラちゃんの4行消去",
+      "frames": 600,
+      "style": "strategy",
+      "tracks": [
+        {
+          "id": "tetra",
+          "start": 1263,
+          "end": 1273
+        }
+      ],
+      "captions": [
+        {
+          "at": 0,
+          "ja": "こちらは左端に注目。隣の列との段差が深くなります。",
+          "en": "Watch the left edge as the gap deepens."
+        },
+        {
+          "at": 330,
+          "ja": "縦の棒がぴたりとはまり、4行同時消去。160点です。",
+          "en": "One vertical piece clears four lines for 160 points."
+        }
+      ],
+      "rows": 11,
+      "well": true,
+      "slow": 3,
+      "tail": 55
+    },
+    {
+      "chapter": "07",
+      "title": "第一期の記録",
+      "frames": 600,
+      "style": "credits",
+      "tracks": [],
+      "captions": [
+        {
+          "at": 0,
+          "ja": "最初は数十個で終わっていたAIが、100万個に到達しました。",
+          "en": "From just a few dozen pieces to the million-piece limit."
+        },
+        {
+          "at": 300,
+          "ja": "100万個は試験の上限です。無限に続くことの証明ではありません。",
+          "en": "One million was the test cap. It does not prove unlimited survival."
+        }
+      ]
+    }
+  ]
+}

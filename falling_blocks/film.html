@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html lang="ja">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BLOCK LAB　第一期 研究映像</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#071224;color:#f4f7fe;font:17px/1.6 "Noto Sans JP","Yu Gothic UI",sans-serif}main{max-width:1700px;margin:auto;padding:3vw}header,section{display:flex;gap:24px;align-items:center;justify-content:space-between}
+strong,b,a{color:#6de3db}strong{font:700 22px Bahnschrift,sans-serif;letter-spacing:3px}
+h1{font-size:clamp(24px,3vw,44px);line-height:1.25;margin:.8em 0}h2{font-size:22px;margin:1.6em 0 .5em}section{align-items:start}video{width:75%;background:#060f20;aspect-ratio:16 / 9;border:1px solid #243b56;border-radius:12px}
+nav{flex:1;display:grid;gap:5px}button{padding:10px 12px;border:0;text-align:left;color:inherit;background:#10233c;cursor:pointer;font:inherit;font-size:clamp(13px,1vw,17px);border-radius:7px}
+button:hover,button.live{background:#214562}b{margin-right:10px;font-variant-numeric:tabular-nums}
+p,small{color:#b9cae2}a{margin-right:1em}img{width:100%;height:auto}
+main{overflow-wrap:anywhere}nav,.links{min-width:0}
+@media(max-width:1100px){section{display:block}video{width:100%}nav{grid-template-columns:repeat(2,minmax(0,1fr))}header{flex-wrap:wrap;gap:6px}}
+@media(max-width:520px){nav{grid-template-columns:1fr}main>a{display:block;margin:8px 0}}
+</style>
+<main>
+<header><strong>BLOCK LAB　 /　 01</strong><small>第一期　研究映像プレビュー　 @time@</small></header>
+<h1>AIはどうやって、消し方を覚えたのか。</h1>
+<section><video controls playsinline preload="metadata" poster="screenshots/@poster@" src="preview.mp4"></video><nav>@nav@</nav></section>
+<p>章を選ぶとその場面から再生します。画面の白枠は選んだ配置を示します。配置指定型のプレイでは移動操作を補間していません。</p>
+<h2>映像ファイル</h2>
+<p>1920 × 1080　60 fps　H.264　@mb@ MB　全 @count@ フレーム復号済み　映像の時刻と行動履歴を照合済み</p>
+<a href="preview.mp4">MP4</a><a href="preview-timeline.json">編集データ</a><a href="quality-report.json">検査記録</a>
+<a href="ja.vtt">日本語字幕</a><a href="en.vtt">English subtitles</a>
+<h2>収録したリプレイ</h2><p>@refs@</p>
+<a href="preview-contact-sheet.png"><img src="preview-contact-sheet.png" alt="全場面の静止画一覧"></a>
+<p>独自描画・合成音源　／　研究環境 Tetris Gymnasium 0.3.1（MIT）　／　非公式の研究プロジェクト</p>
+</main>
+<script>
+const video=document.querySelector("video"), buttons=[...document.querySelectorAll("button")];
+buttons.forEach(b=>b.onclick=()=>{video.currentTime=+b.dataset.t;video.play()});
+video.ontimeupdate=()=>buttons.forEach((b,i)=>b.classList.toggle("live",video.currentTime>=+b.dataset.t&&(!buttons[i+1]||video.currentTime<+buttons[i+1].dataset.t)));
+</script></html>
