@@ -18,6 +18,12 @@ BASE = "c0efea5dc4b590e44087e2e054e0637c1131858c"
 POINTS = (900000,1000000,1000000,1000000,900000)
 
 
+def rows(path):
+    """Read the material index without importing statistics or training modules."""
+    with path.open(encoding="utf-8-sig",newline="") as f:
+        yield from csv.DictReader(f)
+
+
 def digest(file):
     return sha256(file.read_bytes()).hexdigest()
 

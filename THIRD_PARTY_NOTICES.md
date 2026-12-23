@@ -74,3 +74,7 @@ CodeReclaimersの `neat-python` 2.0.0 はBSD-3-Clause。Python 3.10 x64で公式
 imageio-ffmpeg に同梱された FFmpeg 9.0.2 の実行ファイルは `-L` で GNU GPL、ビルド構成で `--enable-gpl --enable-version3` を確認。映像は libx264、音声は AAC を使用。ライブラリと同梱バイナリの条件を分けて管理する。これらのツール、PyAV同梱ライブラリ、ブラウザ、Windowsの Noto Sans JP・Bahnschrift のフォントファイルはリポジトリに含めない。
 
 盤面・図表は自作描画、試作音楽と効果音は `film_audio.py` で波形から合成。外部の楽曲、ゲーム画像・ロゴや録音の引用はない。ゲーム環境の帰属は上記を参照。
+
+## Phase 8.5　耐久映像
+
+Phase 7と同じ映像制作依存とシステムフォントを使用。H.264の試験にlibx264とNVIDIA NVENC、正式映像の圧縮にNVENC、音声にAACを使用した。GPUドライバー、エンコーダー、ブラウザー、プレイヤーのバイナリは同梱しない。背景とブロックは自作描画、音楽と効果音は `endurance_audio.py` で合成した。

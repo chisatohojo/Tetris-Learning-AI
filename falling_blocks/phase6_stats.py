@@ -1,10 +1,9 @@
 """Environment-first scoring, crossed bootstrap and source-preserving paired comparisons."""
-import csv
 import gzip
 from statistics import mean,median
 import numpy as np
 
-from .phase6_freeze import ROOTS, OUT, DATA, OLD, POINTS, save
+from .phase6_freeze import ROOTS, OUT, DATA, OLD, POINTS, save, rows
 from .phase6_play import H, folder, start, roster, policy_seed
 from .phase513_play import history, replace
 from .phase515_ledger import board_series, runs
@@ -16,11 +15,6 @@ from .replay import Recorder, verify
 
 ROLES = ("final","selected",H)
 SIZES = {"S":200,"L":50}
-
-
-def rows(path):
-    with path.open(encoding="utf-8-sig",newline="") as f:
-        yield from csv.DictReader(f)
 
 
 def games(name,seed):

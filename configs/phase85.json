@@ -1,0 +1,16 @@
+{
+  "seed": 20000,
+  "start": 1,
+  "end": 10000,
+  "locks_per_second": 5,
+  "segment_locks": 500,
+  "intro_seconds": 6,
+  "outro_seconds": 10,
+  "music": 0.78,
+  "effects": 0.62,
+  "films": {
+    "triple-10000-uncut": [454643389],
+    "tetra-10000-uncut": [981238613],
+    "triple-vs-tetra-10000-uncut": [454643389, 981238613]
+  }
+}

@@ -3,8 +3,9 @@ import argparse
 import gzip
 import json
 import numpy as np
-from .phase6_stats import rows, write_csv, verify
-from .phase6_freeze import OUT, DATA, PLAN, load, digest
+from .experiment import write_csv
+from .replay import verify
+from .phase6_freeze import OUT, DATA, PLAN, load, digest, rows
 from .phase514_replay import restore, frames, tape
 from .phase513_play import chunks, read
 
